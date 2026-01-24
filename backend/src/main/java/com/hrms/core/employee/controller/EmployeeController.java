@@ -32,11 +32,46 @@ public class EmployeeController {
     /**
      * 员工列表（返回 VO，包含计算字段 age）
      * 
+     * 分页策略（符合《HRMS稳态开发10条铁律》第5条）：
+     * - Body 只返回 List<EmployeeVO>
+     * - 分页信息通过 HTTP Header 返回（X-Total-Count、X-Page-Num、X-Page-Size）
+     * - 不传参数：返回全部数据（向后兼容）
+     * - 传参数：返回分页数据
+     * 
      * 防回归护栏：开发环境下检查响应中是否包含禁止字段（从 EmployeeFieldContract 读取）
      */
     @GetMapping("/list")
-    public Result<List<EmployeeVO>> list() {
-        List<EmployeeVO> records = employeeService.listVO();
+    public Result<List<EmployeeVO>> list(
+            @RequestParam(required = false) Integer pageNum,
+            @RequestParam(required = false) Integer pageSize,
+            HttpServletResponse response) {
+        
+        List<EmployeeVO> records;
+        
+        // 兼容策略：任一分页参数为 null 则不分页
+        if (pageNum == null || pageSize == null) {
+            // 不分页：返回全部数据
+            records = employeeService.listVO();
+        } else {
+            // 分页查询
+            
+            // 参数校验
+            if (pageNum < 1) {
+                pageNum = 1;
+            }
+            if (pageSize < 1 || pageSize > 100) {
+                pageSize = 10;
+            }
+            
+            // 执行分页查询
+            Page<EmployeeVO> page = employeeService.listVOPage(pageNum, pageSize);
+            records = page.getRecords();
+            
+            // 分页信息放 Header（符合铁律第5条）
+            response.setHeader("X-Total-Count", String.valueOf(page.getTotal()));
+            response.setHeader("X-Page-Num", String.valueOf(pageNum));
+            response.setHeader("X-Page-Size", String.valueOf(pageSize));
+        }
         
         // ===== 接口字段白名单护栏（从 SSOT 读取规则）=====
         try {
@@ -48,6 +83,7 @@ public class EmployeeController {
             return Result.error(500, "EmployeeVO contains forbidden fields, check mapping");
         }
         
+        // Body 只返回 List（符合铁律第5条）
         return Result.success(records);
     }
 
