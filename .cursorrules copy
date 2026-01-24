@@ -1,0 +1,95 @@
+# HRMS Core - Cursor Rules
+# This file defines strict rules for AI code generation.
+
+## Tech Stack (DO NOT CHANGE)
+backend:
+  - Spring Boot
+  - MyBatis Plus
+  - MySQL
+frontend:
+  - Vue 3
+  - Vite
+  - Element Plus
+
+## Backend Structure (STRICT)
+- Base package: com.hrms.core
+- Business modules only:
+  - auth
+  - department
+  - position
+  - employee
+  - common
+
+- Each business module MUST contain only:
+  - controller
+  - service
+  - entity
+  - mapper
+
+- FORBIDDEN:
+  - cross-module mapper access
+  - adding new top-level packages
+  - introducing new frameworks
+
+## Frontend Structure (STRICT)
+- views MUST be grouped by business module:
+  - views/employee
+  - views/department
+  - views/position
+
+- No flat pages under views/
+
+## General Rules
+- No over-engineering
+- No speculative features
+- Minimal, readable code only
+- Ask before guessing
+
+## Protected files (DO NOT MODIFY unless explicitly requested)
+- backend/src/main/java/com/hrms/core/HrmsCoreApplication.java
+- backend/src/main/resources/application.yml
+
+# Protected file - do not modify unless explicitly instructed
+backend/src/main/java/com/hrms/core/HrmsCoreApplication.java
+
+# MapperScan policy
+Never set @MapperScan("com.hrms.core").
+Always restrict mapper scanning to *.mapper packages only.
+If you think it should change, propose a diff and ask for confirmation.
+
+【SSOT/字段白名单 强制执行规则】
+
+1. 任何涉及“接口字段调整/新增/删除/改名/别名收敛（例如 deptId/departmentId）”的需求：
+   - 必须优先查找是否存在 *FieldContract（字段契约）类。
+   - 若不存在：必须先创建 Contract，再基于 Contract 修改 Controller/Service/VO/Test/文档。
+
+2. 禁止在以下位置硬编码字段名集合（即禁止写 Set/List<String> 直接塞字段名）：
+   - Controller
+   - Service
+   - Test
+   - 文档
+   允许：仅在 *FieldContract 内集中定义。
+
+3. 输出收敛规则（必须）：
+   - 对外输出字段只能来自 VO，并且必须执行 OUT_WHITELIST。
+   - 禁止对外返回 Entity。
+   - 禁止同时对外输出同一语义的两个字段（例：deptId 和 departmentId）。
+
+4. 入参收敛规则（必须）：
+   - 入参必须用 Request DTO，不允许 Map/JSONObject 透传。
+   - DTO 入参字段必须执行 IN_WHITELIST，禁止未知字段落库。
+
+5. 变更流程（Cursor 必须按顺序执行）：
+   A) 更新/创建 *FieldContract（唯一事实源）
+   B) 更新 VO/DTO（字段名、类型、注释）
+   C) 更新 Controller/Service（映射与兼容仅允许在一处）
+   D) 更新契约测试（从 Contract 读取规则）
+   E) 更新文档（文档不写集合，只引用 Contract 规则说明）
+
+6. 如果发现返回 JSON 中出现“历史别名字段”（如 departmentId）：
+   - 必须提示“违反 SSOT：字段重复/别名泄漏”
+   - 必须通过 VO 映射与白名单收敛修复
+   - 禁止通过“前端兼容 + 后端继续输出”长期拖延
+
+
+If changes are needed, ask for confirmation and show a minimal diff first.
