@@ -1,0 +1,190 @@
+name: Audit Gate (SSOT)
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+    branches:
+      - main
+
+jobs:
+  audit-gate:
+    runs-on: ubuntu-latest
+    name: Require Audit Document
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Get changed files
+        id: changed-files
+        run: |
+          set -e
+          BASE="${{ github.event.pull_request.base.sha }}"
+          HEAD="${{ github.event.pull_request.head.sha }}"
+          
+          echo "📊 Comparing changes:"
+          echo "  Base: $BASE"
+          echo "  Head: $HEAD"
+          echo ""
+          
+          git diff --name-only "$BASE" "$HEAD" > changed_files.txt
+          
+          echo "📝 Changed files:"
+          cat changed_files.txt
+          echo ""
+          
+          # Save for next step
+          echo "file_count=$(wc -l < changed_files.txt | tr -d ' ')" >> $GITHUB_OUTPUT
+
+      - name: Check for audit document
+        run: |
+          set -e
+          
+          echo "🔍 Checking for audit document..."
+          echo ""
+          
+          if grep -E '^docs/audit/audit-.*\.md$' changed_files.txt >/dev/null 2>&1; then
+            AUDIT_FILES=$(grep -E '^docs/audit/audit-.*\.md$' changed_files.txt)
+            echo "✅ Audit document(s) found:"
+            echo "$AUDIT_FILES" | sed 's/^/  - /'
+            echo ""
+            echo "audit_found=true" >> $GITHUB_ENV
+          else
+            echo "❌ No audit document found in this PR."
+            echo ""
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            echo "  AUDIT GATE FAILED"
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            echo ""
+            echo "📋 Requirement:"
+            echo "  Every PR to main must include at least one audit document."
+            echo ""
+            echo "📁 Required path pattern:"
+            echo "  docs/audit/audit-<module>-<topic>-<YYYYMMDD>.md"
+            echo ""
+            echo "📝 Example:"
+            echo "  docs/audit/audit-employee-pagination-20260126.md"
+            echo ""
+            echo "💡 How to fix:"
+            echo "  1. Create an audit document following the naming convention"
+            echo "  2. Document what changed, why, and how to verify"
+            echo "  3. Commit and push the audit document to this PR"
+            echo ""
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            exit 1
+          fi
+
+      - name: Verify audit path in PR description
+        run: |
+          set -e
+          
+          echo "🔍 Checking PR description..."
+          echo ""
+          
+          BODY="${{ github.event.pull_request.body }}"
+          
+          if [ -z "$BODY" ]; then
+            echo "❌ PR description is empty."
+            echo ""
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            echo "  PR DESCRIPTION REQUIRED"
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            echo ""
+            echo "📋 Requirements:"
+            echo "  1. Mention the audit document path"
+            echo "  2. Provide a brief summary of changes"
+            echo ""
+            echo "📝 Example:"
+            echo "  ## Summary"
+            echo "  Added pagination support to employee list API."
+            echo ""
+            echo "  ## Audit"
+            echo "  See: docs/audit/audit-employee-pagination-20260126.md"
+            echo ""
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            exit 1
+          fi
+          
+          if echo "$BODY" | grep -E 'docs/audit/audit-.*\.md' >/dev/null 2>&1; then
+            MENTIONED_AUDIT=$(echo "$BODY" | grep -oE 'docs/audit/audit-[^[:space:]]+\.md' | head -1)
+            echo "✅ PR description mentions audit document:"
+            echo "  $MENTIONED_AUDIT"
+            echo ""
+          else
+            echo "❌ PR description does not mention audit document path."
+            echo ""
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            echo "  AUDIT PATH MISSING IN PR DESCRIPTION"
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            echo ""
+            echo "📋 Requirement:"
+            echo "  PR description must reference the audit document."
+            echo ""
+            echo "📝 Example:"
+            echo "  Add this line to your PR description:"
+            echo "  See audit: docs/audit/audit-employee-pagination-20260126.md"
+            echo ""
+            echo "💡 How to fix:"
+            echo "  Edit the PR description and add the audit document path."
+            echo ""
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            exit 1
+          fi
+
+      - name: Validate PR description quality (optional)
+        continue-on-error: true
+        run: |
+          set -e
+          
+          echo "📊 Analyzing PR description quality..."
+          echo ""
+          
+          BODY="${{ github.event.pull_request.body }}"
+          WORD_COUNT=$(echo "$BODY" | wc -w | tr -d ' ')
+          
+          echo "  Word count: $WORD_COUNT"
+          
+          if [ "$WORD_COUNT" -lt 10 ]; then
+            echo "  ⚠️  Warning: Description is short (< 10 words)"
+            echo ""
+            echo "💡 Consider adding:"
+            echo "  - What changes were made"
+            echo "  - Why these changes were necessary"
+            echo "  - How to verify the changes"
+            echo ""
+          else
+            echo "  ✅ Description has sufficient detail"
+          fi
+          
+          # Check for change type keywords
+          if echo "$BODY" | grep -iE '\b(fix|feat|feature|refactor|test|docs|chore|perf|style)\b' >/dev/null 2>&1; then
+            echo "  ✅ Includes change type keyword"
+          else
+            echo "  ℹ️  Tip: Consider adding change type (fix/feat/refactor/etc.)"
+          fi
+          
+          # Check for testing mention
+          if echo "$BODY" | grep -iE '\b(test|tested|verify|validation)\b' >/dev/null 2>&1; then
+            echo "  ✅ Mentions testing/verification"
+          else
+            echo "  ℹ️  Tip: Consider mentioning how changes were tested"
+          fi
+          
+          echo ""
+          echo "✅ Optional quality checks completed"
+
+      - name: Summary
+        if: success()
+        run: |
+          echo ""
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "  ✅ AUDIT GATE PASSED"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo ""
+          echo "All audit requirements satisfied:"
+          echo "  ✅ Audit document included in PR"
+          echo "  ✅ Audit path mentioned in PR description"
+          echo ""
+          echo "This PR is ready for review."
+          echo ""
