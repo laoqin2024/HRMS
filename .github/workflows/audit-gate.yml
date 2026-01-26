@@ -1,0 +1,48 @@
+name: Audit Gate
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+jobs:
+  audit-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine changed files
+        id: changed
+        run: |
+          set -e
+          BASE="${{ github.event.pull_request.base.sha }}"
+          HEAD="${{ github.event.pull_request.head.sha }}"
+          echo "Base: $BASE"
+          echo "Head: $HEAD"
+          git diff --name-only "$BASE" "$HEAD" > changed_files.txt
+          echo "Changed files:"
+          cat changed_files.txt
+
+      - name: Require an audit document under /docs/audit/
+        run: |
+          set -e
+          if grep -E '^docs/audit/audit-.*\.md$' changed_files.txt >/dev/null 2>&1; then
+            echo "✅ Audit document detected in this PR."
+          else
+            echo "❌ Missing audit document."
+            echo ""
+            echo "This PR must include an audit document under:"
+            echo "  docs/audit/audit-<module>-<topic>-<YYYYMMDD>.md"
+            echo ""
+            echo "Create it via the project's Cursor audit prompt and commit it."
+            exit 1
+          fi
+                - name: Require audit path mentioned in PR description
+        run: |
+          set -e
+          BODY="${{ github.event.pull_request.body }}"
+          echo "$BODY" | grep -E 'docs/audit/audit-.*\.md' >/dev/null 2>&1 && \
+            echo "✅ PR description contains audit doc path." || \
+            (echo "❌ PR description must include audit doc path like docs/audit/audit-xxx.md" && exit 1)

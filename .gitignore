@@ -1,0 +1,45 @@
+# =====================================================
+# HRMS Project .gitignore
+# =====================================================
+
+# ===== 敏感配置文件（必须忽略）=====
+backend/src/main/resources/application.yml
+backend/src/main/resources/application-*.yml
+!backend/src/main/resources/application-example.yml
+*.env
+.env.*
+!.env.example
+
+# ===== IDE =====
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+.DS_Store
+
+# ===== Maven =====
+backend/target/
+backend/.mvn/
+backend/mvnw
+backend/mvnw.cmd
+
+# ===== Node =====
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# ===== Logs =====
+*.log
+logs/
+
+# ===== Database =====
+*.db
+*.sqlite
+
+# ===== Temporary =====
+*.tmp
+*.bak
+*.swp
+*~
+

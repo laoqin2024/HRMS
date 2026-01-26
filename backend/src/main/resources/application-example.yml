@@ -7,7 +7,7 @@ spring:
   datasource:
     url: jdbc:mysql://localhost:3306/hrms_db?useUnicode=true&characterEncoding=utf8&allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
     username: root
-    password: Apollo@487511
+    password: YOUR_DB_PASSWORD_HERE
     driver-class-name: com.mysql.cj.jdbc.Driver
   
   flyway:
@@ -31,7 +31,7 @@ mybatis-plus:
       table-underline: true
 
 jwt:
-  secret: "dev-secret-change-me-please-dev-secret-change-me-please"
+  secret: "YOUR_JWT_SECRET_HERE_AT_LEAST_32_CHARS"
   expireSeconds: 2000
 
 refresh:
