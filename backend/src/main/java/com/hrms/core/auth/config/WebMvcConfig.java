@@ -4,6 +4,7 @@ import com.hrms.core.auth.interceptor.AuthInterceptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -30,5 +31,15 @@ public class WebMvcConfig implements WebMvcConfigurer {
                     .addPathPatterns("/**")
                     .excludePathPatterns("/auth/login", "/auth/refresh", "/actuator/**", "/error");
         }
+    }
+
+    @Override
+    public void addCorsMappings(CorsRegistry registry) {
+        registry.addMapping("/**")
+                .allowedOriginPatterns("*")
+                .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+                .allowedHeaders("*")
+                .exposedHeaders("X-Total-Count", "X-Page-Num", "X-Page-Size")
+                .maxAge(3600);
     }
 }
