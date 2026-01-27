@@ -28,7 +28,7 @@ jobs:
           echo "  Head: $HEAD"
           echo ""
           
-          git diff --name-only "$BASE" "$HEAD" > changed_files.txt
+          git diff --name-only --diff-filter=ACMR "$BASE" "$HEAD" > changed_files.txt
           
           echo "📝 Changed files:"
           cat changed_files.txt
