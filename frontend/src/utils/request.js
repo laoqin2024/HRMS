@@ -37,7 +37,8 @@ request.interceptors.response.use(
 
     const res = response.data
     if (res.code === 200) {
-      return res
+      // 保留 headers 以便分页等场景使用（挂载到 _headers 字段，避免破坏现有调用方）
+      return { ...res, _headers: response.headers }
     } else {
       ElMessage.error(res.message || '请求失败')
       return Promise.reject(new Error(res.message || '请求失败'))

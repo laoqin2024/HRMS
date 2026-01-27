@@ -129,6 +129,18 @@
           </template>
         </el-table-column>
       </el-table>
+      
+      <!-- 分页组件 -->
+      <el-pagination
+        v-model:current-page="pageNum"
+        v-model:page-size="pageSize"
+        :page-sizes="[10, 20, 50, 100]"
+        :total="total"
+        layout="total, sizes, prev, pager, next, jumper"
+        style="margin-top: 16px; justify-content: flex-end;"
+        @size-change="handleSizeChange"
+        @current-change="handlePageChange"
+      />
     </el-card>
 
     <el-dialog
@@ -404,6 +416,11 @@ const departmentOptions = ref([])
 const positionOptions = ref([])
 const submitLoading = ref(false)
 
+// 分页状态
+const pageNum = ref(1)
+const pageSize = ref(10)
+const total = ref(0)
+
 // 使用统一枚举常量
 const genderOptions = GENDER_OPTIONS
 const employmentTypeOptions = EMPLOYMENT_TYPE_OPTIONS
@@ -560,9 +577,19 @@ const formRules = {
 
 const loadData = async () => {
   try {
-    const res = await getEmployeeList()
+    const res = await getEmployeeList({
+      pageNum: pageNum.value,
+      pageSize: pageSize.value
+    })
     if (res.code === 200) {
       originalList.value = res.data || []
+      
+      // 从响应头读取分页信息
+      if (res._headers) {
+        const totalCount = res._headers['x-total-count'] || res._headers['X-Total-Count']
+        total.value = Number(totalCount || 0)
+      }
+      
       applyFilter()
     }
   } catch (error) {
@@ -1186,6 +1213,18 @@ watch(() => eventFormData.eventType, (newVal) => {
     eventFormData.afterResignDate = eventFormData.effectiveDate
   }
 })
+
+// 分页事件处理
+const handlePageChange = (newPage) => {
+  pageNum.value = newPage
+  loadData()
+}
+
+const handleSizeChange = (newSize) => {
+  pageSize.value = newSize
+  pageNum.value = 1 // 改变每页条数时重置到第一页
+  loadData()
+}
 
 onMounted(() => {
   Promise.all([loadData(), loadDepartments(), loadPositions()])

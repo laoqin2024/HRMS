@@ -1,9 +1,10 @@
 import request from '@/utils/request'
 
-export const getEmployeeList = () => {
+export const getEmployeeList = (params) => {
   return request({
     url: '/employee/list',
-    method: 'get'
+    method: 'get',
+    params
   })
 }
 
