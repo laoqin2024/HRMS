@@ -38,22 +38,54 @@ public class EmployeeServiceImpl extends ServiceImpl<EmployeeMapper, Employee> i
     }
     
     @Override
-    public Page<EmployeeVO> listVOPage(Integer pageNum, Integer pageSize) {
+    public Page<EmployeeVO> listVOPage(
+            Integer pageNum,
+            Integer pageSize,
+            String name,
+            Long deptId,
+            Long positionId,
+            Integer status,
+            Integer employmentType,
+            String sortField,
+            String sortOrder) {
         // 1. 构造分页对象
         Page<Employee> page = new Page<>(pageNum, pageSize);
         
-        // 2. 分页查询（按 id 升序，保持稳定）
-        Page<Employee> employeePage = this.page(page, 
-            new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Employee>()
-                .orderByAsc(Employee::getId));
+        // 2. 构造查询条件（过滤 + 排序）
+        com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Employee> wrapper = 
+            new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<>();
         
-        // 3. 转换为 VO（复用现有 convertToVO）
+        // 2.1 过滤条件（仅当参数非空时追加）
+        if (name != null && !name.trim().isEmpty()) {
+            wrapper.like(Employee::getName, name.trim());
+        }
+        if (deptId != null) {
+            wrapper.eq(Employee::getDeptId, deptId);
+        }
+        if (positionId != null) {
+            wrapper.eq(Employee::getPositionId, positionId);
+        }
+        if (status != null) {
+            wrapper.eq(Employee::getStatus, status);
+        }
+        if (employmentType != null) {
+            wrapper.eq(Employee::getEmploymentType, employmentType);
+        }
+        
+        // 2.2 排序（白名单 + 默认 id asc）
+        applySort(wrapper, sortField, sortOrder);
+        
+        // 3. 分页查询
+        Page<Employee> employeePage = this.page(page, wrapper);
+        
+        // 4. 转换为 VO（复用现有 convertToVO）
         List<EmployeeVO> voList = employeePage.getRecords().stream()
             .map(this::convertToVO)
             .collect(Collectors.toList());
         
-        // 4. 构造返回结果
-        Page<EmployeeVO> voPage = new Page<>(pageNum, pageSize, employeePage.getTotal());
+        // 5. 构造返回结果
+        Page<EmployeeVO> voPage = new Page<>(pageNum, pageSize);
+        voPage.setTotal(employeePage.getTotal());
         voPage.setRecords(voList);
         
         return voPage;
@@ -243,6 +275,69 @@ public class EmployeeServiceImpl extends ServiceImpl<EmployeeMapper, Employee> i
             // JSON 序列化失败，静默忽略（不影响正常流程）
             log.debug("VO 字段检查失败（JSON 序列化异常）：{}", e.getMessage());
         }
+    }
+    
+    /**
+     * 应用排序规则（白名单 + 防注入）
+     * 
+     * 排序白名单：id, employeeNo, name, hireDate, createTime
+     * 排序方向：asc / desc（大小写不敏感）
+     * 默认：id asc（保持稳定）
+     * 
+     * @param wrapper 查询条件包装器
+     * @param sortField 排序字段
+     * @param sortOrder 排序方向
+     */
+    private void applySort(
+            com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Employee> wrapper,
+            String sortField,
+            String sortOrder) {
+        
+        // 标准化排序方向（默认 asc）
+        boolean isAsc = true;
+        if (sortOrder != null && "desc".equalsIgnoreCase(sortOrder.trim())) {
+            isAsc = false;
+        }
+        
+        // 排序字段白名单映射（使用 switch + 方法引用，防 SQL 注入）
+        if (sortField != null && !sortField.trim().isEmpty()) {
+            String field = sortField.trim();
+            switch (field) {
+                case "id":
+                    wrapper.orderBy(true, isAsc, Employee::getId);
+                    return;
+                case "employeeNo":
+                    wrapper.orderBy(true, isAsc, Employee::getEmployeeNo);
+                    return;
+                case "name":
+                    wrapper.orderBy(true, isAsc, Employee::getName);
+                    return;
+                case "hireDate":
+                    wrapper.orderBy(true, isAsc, Employee::getHireDate);
+                    return;
+                case "createTime":
+                    wrapper.orderBy(true, isAsc, Employee::getCreateTime);
+                    return;
+                case "deptId":
+                    wrapper.orderBy(true, isAsc, Employee::getDeptId);
+                    return;
+                case "positionId":
+                    wrapper.orderBy(true, isAsc, Employee::getPositionId);
+                    return;
+                case "age":
+                    // 年龄排序：age asc（年轻在前）=> birthDate desc；age desc（年长在前）=> birthDate asc
+                    wrapper.orderBy(true, !isAsc, Employee::getBirthDate);
+                    return;
+                default:
+                    // 非白名单字段，记录日志并使用默认排序
+                    log.warn("[排序白名单] 非法排序字段: {}，使用默认排序 id asc", field);
+                    wrapper.orderByAsc(Employee::getId);
+                    return;
+            }
+        }
+        
+        // sortField 为空或空白，使用默认排序
+        wrapper.orderByAsc(Employee::getId);
     }
 }
 

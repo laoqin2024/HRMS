@@ -19,9 +19,26 @@ public interface EmployeeService extends IService<Employee> {
      * 
      * @param pageNum 页码（从 1 开始）
      * @param pageSize 每页大小
+     * @param name 姓名（模糊查询，可选）
+     * @param deptId 部门 ID（精确匹配，可选）
+     * @param positionId 岗位 ID（精确匹配，可选）
+     * @param status 员工状态（精确匹配，可选）
+     * @param employmentType 用工类型（精确匹配，可选）
+     * @param sortField 排序字段（白名单：id/employeeNo/name/hireDate/createTime，可选）
+     * @param sortOrder 排序方向（asc/desc，可选，默认 asc）
      * @return 分页结果
      */
-    Page<EmployeeVO> listVOPage(Integer pageNum, Integer pageSize);
+    Page<EmployeeVO> listVOPage(
+            Integer pageNum,
+            Integer pageSize,
+            String name,
+            Long deptId,
+            Long positionId,
+            Integer status,
+            Integer employmentType,
+            String sortField,
+            String sortOrder
+    );
     
     /**
      * 根据 ID 获取员工详情（包含计算字段 age）

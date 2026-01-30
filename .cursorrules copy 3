@@ -1,0 +1,214 @@
+# =====================================================
+# HRMS Core - Cursor Rules (FINAL / STABLE)
+# =====================================================
+# This file defines HARD project-level rules for AI code
+# generation and modification.
+#
+# Priority:
+# 1. This file overrides any single prompt.
+# 2. Stability > Feature speed
+# 3. SSOT (Single Source of Truth) is sacred
+# =====================================================
+
+# -----------------------------------------------------
+# Tech Stack (DO NOT CHANGE)
+# -----------------------------------------------------
+backend:
+  - Spring Boot
+  - MyBatis Plus
+  - MySQL
+
+frontend:
+  - Vue 3
+  - Vite
+  - Element Plus
+
+# ❌ Forbidden
+# - introducing new frameworks
+# - upgrading core framework versions
+# - replacing tech stack to "fix issues"
+
+# -----------------------------------------------------
+# Backend Structure (STRICT)
+# -----------------------------------------------------
+basePackage: com.hrms.core
+
+businessModules:
+  - auth
+  - department
+  - position
+  - employee
+  - common
+
+# Each business module MUST contain only:
+allowedModuleStructure:
+  - controller
+  - service
+  - entity
+  - mapper
+
+# ❌ Forbidden
+# - adding new top-level packages
+# - cross-module mapper access
+# - expanding module boundaries
+
+# -----------------------------------------------------
+# Protected / Foundation Files (DO NOT MODIFY)
+# -----------------------------------------------------
+protectedFiles:
+  - backend/src/main/java/com/hrms/core/HrmsCoreApplication.java
+  - backend/src/main/resources/application.yml
+  - backend/pom.xml
+
+# Rule:
+# - Any change MUST show diff first
+# - MUST explain reason
+# - MUST wait for explicit confirmation
+
+# -----------------------------------------------------
+# MapperScan Policy (HIGH RISK AREA)
+# -----------------------------------------------------
+# Allowed:
+# @MapperScan({
+#   "com.hrms.core.auth.mapper",
+#   "com.hrms.core.department.mapper",
+#   "com.hrms.core.position.mapper",
+#   "com.hrms.core.employee.mapper"
+# })
+
+# ❌ Forbidden:
+# @MapperScan("com.hrms.core")
+
+# -----------------------------------------------------
+# CORE PRINCIPLES
+# -----------------------------------------------------
+principles:
+  - minimal change
+  - minimal impact
+  - readability first
+  - no speculative features
+  - no over-engineering
+  - stability over speed
+
+# -----------------------------------------------------
+# SSOT / Interface Field Contract (HIGHEST PRIORITY)
+# -----------------------------------------------------
+# SSOT = Single Source of Truth
+# Interface field rules MUST be defined in ONE place only.
+
+ssot:
+  enforced: true
+
+  rules:
+    - Interface fields MUST be whitelisted
+    - Input and output fields MUST be separated
+    - Same semantic field MUST NOT appear twice
+    - Historical aliases MUST NOT leak again
+
+  forbiddenPatterns:
+    - hardcoded field name sets in Controller
+    - hardcoded field name sets in Service
+    - hardcoded field name sets in Test
+    - hardcoded field name sets in Docs
+    - returning Entity directly
+    - Map<String, Object> field passthrough
+
+# -----------------------------------------------------
+# Employee Module - SSOT Enforcement
+# -----------------------------------------------------
+employee:
+  fieldContract:
+    file: backend/src/main/java/com/hrms/core/employee/contract/EmployeeFieldContract.java
+    role: SINGLE_SOURCE_OF_TRUTH
+
+  hardRules:
+    # Department field
+    - deptId is the ONLY allowed department field
+    - departmentId is PERMANENTLY FORBIDDEN
+    - dept_id (snake_case) is PERMANENTLY FORBIDDEN
+
+    # ID card field
+    - idCard is the ONLY allowed id card field
+    - idCardNo is PERMANENTLY FORBIDDEN
+    - id_card is PERMANENTLY FORBIDDEN
+
+    # Output rules
+    - Response MUST use EmployeeVO
+    - Forbidden fields MUST NOT appear in JSON output
+    - Same semantic field MUST NOT appear twice
+
+    # Input rules
+    - Input MUST use Request DTO
+    - Unknown fields MUST be rejected
+    - Read-only fields MUST be rejected on write
+
+# -----------------------------------------------------
+# Cursor Mandatory Workflow (ENFORCED)
+# -----------------------------------------------------
+# For ANY request involving interface fields:
+
+workflow:
+  step1: Check if *FieldContract exists
+  step2: Read current Contract rules
+  step3: Detect violations (alias / duplication / leak)
+  step4: STOP and WARN if SSOT is violated
+  step5:
+    order:
+      - Update FieldContract (if and only if explicitly allowed)
+      - Update DTO / VO
+      - Update Service mapping
+      - Update Controller guard
+      - Update Contract tests
+      - Update Docs
+
+# -----------------------------------------------------
+# STABLE DEVELOPMENT MODE (DEFAULT)
+# -----------------------------------------------------
+stableMode:
+  enabled: true
+
+  rules:
+    - NO field add / delete / rename by default
+    - NO modification to EmployeeFieldContract unless explicitly allowed
+    - NO structural refactor
+    - NO behavior refactor outside current target
+
+# -----------------------------------------------------
+# Pagination / Query Enhancements (SAFE ZONE)
+# -----------------------------------------------------
+allowedEnhancements:
+  - pagination
+  - sorting (with whitelist)
+  - filtering (type-safe)
+  - batch query
+  - export
+  - statistics
+
+conditions:
+  - MUST NOT change field contract
+  - MUST NOT change response fields
+  - MUST reuse existing VO
+  - MUST pass existing contract tests
+
+# -----------------------------------------------------
+# Cursor Output Discipline (MANDATORY)
+# -----------------------------------------------------
+outputPolicy:
+  - List files to be modified (<= 3)
+  - Explain minimal change per file
+  - WAIT for confirmation
+  - Generate code ONE file at a time
+  - NO full-file dumps unless requested
+
+# -----------------------------------------------------
+# Violation Handling
+# -----------------------------------------------------
+ifViolationDetected:
+  - STOP immediately
+  - Explain which rule is violated
+  - Propose SAFE alternative
+  - WAIT for user decision
+
+# =====================================================
+# END OF RULES
+# =====================================================

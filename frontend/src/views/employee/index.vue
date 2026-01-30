@@ -19,7 +19,7 @@
             <el-input v-model="searchForm.keyword" placeholder="姓名或员工编号" clearable style="width: 200px;" />
           </el-form-item>
           <el-form-item label="部门">
-            <el-select v-model="searchForm.deptId" placeholder="全部" clearable style="width: 150px;">
+            <el-select v-model="searchForm.deptId" placeholder="全部" clearable style="width: 150px;" @change="handleDeptChange">
               <el-option label="全部" :value="null" />
               <el-option
                 v-for="dept in departmentOptions"
@@ -30,7 +30,7 @@
             </el-select>
           </el-form-item>
           <el-form-item label="岗位">
-            <el-select v-model="searchForm.positionId" placeholder="全部" clearable style="width: 150px;">
+            <el-select v-model="searchForm.positionId" placeholder="全部" clearable style="width: 150px;" @change="handlePositionChange">
               <el-option label="全部" :value="null" />
               <el-option
                 v-for="pos in filteredSearchPositionOptions"
@@ -41,7 +41,24 @@
             </el-select>
           </el-form-item>
           <el-form-item label="状态">
-            <el-input v-model="searchForm.status" placeholder="请输入状态" clearable style="width: 120px;" />
+            <el-select v-model="searchForm.status" placeholder="全部" clearable style="width: 120px;" @change="handleStatusChange">
+              <el-option
+                v-for="item in statusOptions"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="用工类型">
+            <el-select v-model="searchForm.employmentType" placeholder="全部" clearable style="width: 120px;" @change="handleEmploymentTypeChange">
+              <el-option
+                v-for="item in employmentTypeOptions"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
           </el-form-item>
           <el-form-item>
             <el-button type="primary" @click="handleSearch">搜索</el-button>
@@ -49,13 +66,17 @@
           </el-form-item>
         </el-form>
       </div>
-      <el-table :data="filteredList" style="width: 100%">
-        <el-table-column prop="employeeNo" label="员工编号">
+      <!-- 排序提示 -->
+      <div style="margin-bottom: 8px; font-size: 12px; color: #f56c6c; font-weight: bold;">
+        排序说明：点击表头可切换 升序 → 降序 → 取消
+      </div>
+      <el-table :data="filteredList" style="width: 100%" @sort-change="handleSortChange" border stripe table-layout="fixed">
+        <el-table-column prop="employeeNo" label="员工编号" width="120" sortable="custom" show-overflow-tooltip>
           <template #default="scope">
             {{ scope.row.employeeNo || '-' }}
           </template>
         </el-table-column>
-        <el-table-column prop="name" label="姓名">
+        <el-table-column prop="name" label="姓名" width="100" sortable="custom" show-overflow-tooltip>
           <template #default="scope">
             {{ scope.row.name || '-' }}
           </template>
@@ -65,67 +86,95 @@
             {{ scope.row.genderName || labelOf(genderOptions, scope.row.gender) }}
           </template>
         </el-table-column>
-        <el-table-column label="年龄" width="80">
+        <el-table-column prop="age" label="年龄" width="90" sortable="custom">
           <template #default="scope">
             {{ scope.row.age ?? '-' }}
           </template>
         </el-table-column>
-        <el-table-column label="部门" width="120">
+        <el-table-column prop="deptId" label="部门" width="180" sortable="custom" show-overflow-tooltip>
           <template #default="scope">
             {{ getDeptName(scope.row.departmentId || scope.row.deptId) || '-' }}
           </template>
         </el-table-column>
-        <el-table-column label="岗位" width="120">
+        <el-table-column prop="positionId" label="岗位" width="180" sortable="custom" show-overflow-tooltip>
           <template #default="scope">
             {{ getPositionName(scope.row.positionId) || '-' }}
           </template>
         </el-table-column>
-        <el-table-column label="用工类型" width="110">
+        <el-table-column label="户籍省/市" min-width="100" show-overflow-tooltip>
           <template #default="scope">
-            {{ scope.row.employmentTypeName || labelOf(employmentTypeOptions, scope.row.employmentType) }}
+            {{ [scope.row.hukouProvince, scope.row.hukouCity].filter(Boolean).join(' / ') || '-' }}
           </template>
         </el-table-column>
-        <el-table-column label="户籍省/市/区" min-width="160">
-          <template #default="scope">
-            {{ formatRegion(scope.row.hukouProvince, scope.row.hukouCity, scope.row.hukouDistrict) }}
-          </template>
-        </el-table-column>
-        <el-table-column label="现居省/市/区" min-width="160">
-          <template #default="scope">
-            {{ formatRegion(scope.row.residenceProvince, scope.row.residenceCity, scope.row.residenceDistrict) }}
-          </template>
-        </el-table-column>
-        <el-table-column prop="phone" label="手机号">
+        <el-table-column prop="phone" label="手机号" width="120" show-overflow-tooltip>
           <template #default="scope">
             {{ scope.row.phone || '-' }}
           </template>
         </el-table-column>
-        <el-table-column prop="email" label="邮箱" min-width="160">
-          <template #default="scope">
-            {{ scope.row.email || '-' }}
-          </template>
-        </el-table-column>
-        <el-table-column prop="status" label="状态" width="100">
+        <el-table-column prop="status" label="状态" width="80">
           <template #default="scope">
             {{ scope.row.statusName || labelOf(statusOptions, scope.row.status) }}
           </template>
         </el-table-column>
-        <el-table-column prop="resignDate" label="离职日期" width="120">
-          <template #default="scope">
-            {{ scope.row.resignDate || '-' }}
-          </template>
-        </el-table-column>
-        <el-table-column prop="createTime" label="创建时间" width="180">
+        <el-table-column prop="createTime" label="创建时间" width="160" sortable="custom" show-overflow-tooltip>
           <template #default="scope">
             {{ formatDateTime(scope.row.createTime) }}
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="240">
+        <el-table-column label="操作" width="220" fixed="right">
           <template #default="scope">
-            <el-button v-if="canOperate('employee:edit')" size="small" @click="handleEdit(scope.row)">编辑</el-button>
-            <el-button v-if="canOperate('employee:edit')" size="small" type="warning" @click="handleEmployeeEvent(scope.row)">异动</el-button>
-            <el-button v-if="canOperate('employee:delete')" size="small" type="danger" @click="handleDelete(scope.row)">删除</el-button>
-            <el-button v-if="canOperate('employee:view')" size="small" @click="handleView(scope.row)">查看</el-button>
+            <div class="op-actions">
+              <!-- 主操作：始终一行显示 -->
+              <el-button
+                v-if="canOperate('employee:edit')"
+                size="small"
+                type="primary"
+                plain
+                @click="handleEdit(scope.row)"
+              >
+                编辑
+              </el-button>
+
+              <el-button
+                v-if="canOperate('employee:view')"
+                size="small"
+                plain
+                @click="handleView(scope.row)"
+              >
+                查看
+              </el-button>
+
+              <!-- 次要操作：收纳到更多 -->
+              <el-dropdown
+                v-if="canOperate('employee:edit') || canOperate('employee:delete')"
+                trigger="click"
+                placement="bottom-end"
+              >
+                <el-button size="small" class="op-more" plain>
+                  更多
+                </el-button>
+
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item
+                      v-if="canOperate('employee:edit')"
+                      @click="handleEmployeeEvent(scope.row)"
+                    >
+                      异动
+                    </el-dropdown-item>
+
+                    <el-dropdown-item
+                      v-if="canOperate('employee:delete')"
+                      divided
+                      class="danger-item"
+                      @click="handleDelete(scope.row)"
+                    >
+                      删除
+                    </el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -421,6 +470,13 @@ const pageNum = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
 
+// 排序状态
+const sortField = ref(null)
+const sortOrder = ref(null)
+
+// 请求序号（防止响应乱序覆盖）
+let loadSeq = 0
+
 // 使用统一枚举常量
 const genderOptions = GENDER_OPTIONS
 const employmentTypeOptions = EMPLOYMENT_TYPE_OPTIONS
@@ -485,7 +541,8 @@ const searchForm = reactive({
   keyword: '',
   deptId: null,
   positionId: null,
-  status: ''
+  status: null,
+  employmentType: null
 })
 
 const formData = reactive({
@@ -577,20 +634,42 @@ const formRules = {
 
 const loadData = async () => {
   try {
-    const res = await getEmployeeList({
+    // 构建服务端筛选参数
+    const params = {
       pageNum: pageNum.value,
       pageSize: pageSize.value
-    })
+    }
+    
+    // 仅在非空时传递筛选参数
+    const keyword = searchForm.keyword?.trim()
+    if (keyword) params.name = keyword
+    if (searchForm.deptId !== null && searchForm.deptId !== undefined && searchForm.deptId !== '') params.deptId = searchForm.deptId
+    if (searchForm.positionId !== null && searchForm.positionId !== undefined && searchForm.positionId !== '') params.positionId = searchForm.positionId
+    if (searchForm.status) params.status = searchForm.status
+    if (searchForm.employmentType !== null && searchForm.employmentType !== undefined && searchForm.employmentType !== '') params.employmentType = searchForm.employmentType
+    
+    // 排序参数
+    if (sortField.value) params.sortField = sortField.value
+    if (sortOrder.value) params.sortOrder = sortOrder.value
+    
+    // 递增请求序号
+    const currentSeq = ++loadSeq
+    
+    const res = await getEmployeeList(params)
+    
+    // 校验响应序号，过期响应直接丢弃
+    if (currentSeq !== loadSeq) return
+    
     if (res.code === 200) {
+      // 服务端已过滤，直接使用返回数据
       originalList.value = res.data || []
+      filteredList.value = res.data || []
       
       // 从响应头读取分页信息
       if (res._headers) {
         const totalCount = res._headers['x-total-count'] || res._headers['X-Total-Count']
         total.value = Number(totalCount || 0)
       }
-      
-      applyFilter()
     }
   } catch (error) {
     ElMessage.error('加载数据失败')
@@ -618,14 +697,57 @@ const applyFilter = () => {
   filteredList.value = result
 }
 
-const handleSearch = () => applyFilter()
+const handleSearch = () => {
+  pageNum.value = 1
+  loadData()
+}
+
+// 筛选项变更：统一触发服务端查询
+const handleDeptChange = () => {
+  // 部门变更后岗位候选会变化，清空已选岗位避免无效组合
+  searchForm.positionId = null
+  pageNum.value = 1
+  loadData()
+}
+
+const handlePositionChange = () => {
+  pageNum.value = 1
+  loadData()
+}
+
+const handleStatusChange = () => {
+  pageNum.value = 1
+  loadData()
+}
+
+const handleEmploymentTypeChange = () => {
+  pageNum.value = 1
+  loadData()
+}
+
+const handleSortChange = ({ prop, order }) => {
+  if (order === 'ascending') {
+    sortField.value = prop
+    sortOrder.value = 'asc'
+  } else if (order === 'descending') {
+    sortField.value = prop
+    sortOrder.value = 'desc'
+  } else {
+    sortField.value = null
+    sortOrder.value = null
+  }
+  pageNum.value = 1
+  loadData()
+}
 
 const handleReset = () => {
   searchForm.keyword = ''
   searchForm.deptId = null
   searchForm.positionId = null
-  searchForm.status = ''
-  applyFilter()
+  searchForm.status = null
+  searchForm.employmentType = null
+  pageNum.value = 1
+  loadData()
 }
 
 const loadDepartments = async () => {
@@ -1226,6 +1348,62 @@ const handleSizeChange = (newSize) => {
   loadData()
 }
 
+// ===== 排序契约校验器 SortContractGuard =====
+// 目的：开发环境下校验前端 sortable 列是否全部在后端白名单内
+// 更新规则：后端 EmployeeServiceImpl.applySort() 白名单变更时同步更新
+// 最后同步：2026-01-29 (基于 EmployeeServiceImpl.java Line 310-340)
+
+const BACKEND_SORT_WHITELIST = [
+  'id',
+  'employeeNo',
+  'name',
+  'hireDate',
+  'createTime',
+  'deptId',
+  'positionId',
+  'age'
+]
+
+const FRONT_SORT_FIELDS = [
+  'employeeNo',
+  'name',
+  'age',
+  'deptId',
+  'positionId',
+  'createTime'
+]
+
+const checkSortContract = () => {
+  const backendSet = new Set(BACKEND_SORT_WHITELIST)
+  const missingInBackend = FRONT_SORT_FIELDS.filter(field => !backendSet.has(field))
+  
+  if (missingInBackend.length > 0) {
+    // DEV 环境：输出详细错误信息并 throw
+    const errorMsg = 
+      '[排序契约校验] 前端启用的排序字段不在后端白名单内！\n' +
+      `前端声明字段: ${JSON.stringify(FRONT_SORT_FIELDS)}\n` +
+      `后端白名单字段: ${JSON.stringify(BACKEND_SORT_WHITELIST)}\n` +
+      `❌ 缺失字段: ${JSON.stringify(missingInBackend)}\n` +
+      '修复建议:\n' +
+      '  1) 后端修复: 在 EmployeeServiceImpl.applySort() 的 switch 中添加对应 case\n' +
+      '  2) 前端修复: 将 el-table-column prop 改为后端白名单中的字段名\n' +
+      '  3) 同步文档: 更新 docs/employee-list-sort-contract.md'
+    
+    console.group('[SortContractGuard] 排序契约校验失败')
+    console.error(errorMsg)
+    console.groupEnd()
+    
+    throw new Error('[SortContractGuard] 排序契约校验失败，请立即修复！详情见控制台。')
+  } else {
+    console.log('[排序契约校验] ✅ 前端排序字段全部在后端白名单内')
+  }
+}
+
+// 仅在开发环境执行校验
+if (import.meta.env.DEV) {
+  checkSortContract()
+}
+
 onMounted(() => {
   Promise.all([loadData(), loadDepartments(), loadPositions()])
 })
@@ -1240,5 +1418,29 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+}
+
+/* 操作列：永不换行，按钮稳定一行 */
+.op-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+/* 下拉"更多"按钮尽量紧凑 */
+.op-more {
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+/* 下拉菜单里的"删除"标红 */
+:deep(.danger-item) {
+  color: var(--el-color-danger);
+}
+
+/* 操作列 cell 不换行（可选增强） */
+:deep(.el-table .cell) {
+  white-space: nowrap;
 }
 </style>

@@ -191,6 +191,40 @@ conditions:
   - MUST pass existing contract tests
 
 # -----------------------------------------------------
+# File Targeting / Anti-Mistake Guard (MANDATORY)
+# -----------------------------------------------------
+# Goal: prevent edits landing in the wrong file.
+# Applies to ANY code/doc change request.
+
+antiMistakeGuard:
+  enabled: true
+
+  rules:
+    # 1) Always bind to explicit file paths
+    - MUST state the exact target file path(s) before editing
+    - MUST NOT edit any file that the user did not explicitly approve
+
+    # 2) Anchor check BEFORE editing
+    - BEFORE editing each target file, MUST locate 2-3 anchor lines (exact match)
+    - If anchors are NOT found, STOP and output: "ANCHOR_NOT_FOUND" and the attempted anchors
+    - NEVER guess the file or similar-looking section
+
+    # 3) Apply edit only after anchor confirmed
+    - Perform edits via minimal replace/insert operations near the anchors
+    - MUST NOT rewrite whole files unless user explicitly requests full rewrite
+
+    # 4) Post-check after editing
+    - After editing, MUST re-search the anchors to confirm the change is applied
+    - MUST output a minimal diff snippet for the edited region
+
+  cursorPromptTemplate:
+    - "Step 1: Open target file: <PATH>"
+    - "Step 2: Search and confirm anchors (exact match): <ANCHOR_1>, <ANCHOR_2>, <ANCHOR_3>"
+    - "If not found: STOP with ANCHOR_NOT_FOUND"
+    - "Step 3: Apply the specified replace/insert near the anchors"
+    - "Step 4: Re-check anchors and output minimal diff"
+
+# -----------------------------------------------------
 # Cursor Output Discipline (MANDATORY)
 # -----------------------------------------------------
 outputPolicy:
