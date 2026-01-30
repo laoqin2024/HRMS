@@ -6,7 +6,7 @@
 ## 发现的安全风险
 
 ### ❌ 已泄露的敏感信息
-1. **数据库密码**：`Apollo@487511`
+1. **数据库密码**：`明文密码`
    - 文件：`backend/src/main/resources/application.yml`
    - 提交：`3680b54` (chore: initial commit)
    - 风险等级：🔴 严重
