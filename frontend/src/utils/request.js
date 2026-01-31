@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
 import { getAccessToken, getValidAccessToken, clearAuth, isAuthFreeUrl } from '@/utils/authClient'
+import { readPageHeaders } from '@/utils/pageHeaders'
 
 const request = axios.create({
   baseURL: '/api',
@@ -100,3 +101,4 @@ request.interceptors.response.use(
 )
 
 export default request
+export { readPageHeaders }

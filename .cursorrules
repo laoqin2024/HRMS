@@ -244,5 +244,94 @@ ifViolationDetected:
   - WAIT for user decision
 
 # =====================================================
+# PATCH-LEVEL TASK RULES (MANDATORY)
+# =====================================================
+# Applies to all "Cursor Patch 级任务" requests
+
+patchLevelRules:
+  enabled: true
+
+  # Rule 1: File Scope Lock
+  fileScopeLock:
+    - User MUST explicitly list allowed files in task description
+    - AI MUST NOT edit any file outside the allowed list
+    - If current open file name does NOT match allowed list, STOP and warn user
+    - Example check: "User allowed: [A.java], but cursor is on B.java → STOP"
+
+  # Rule 2: Minimal Diff Enforcement
+  minimalDiff:
+    - FORBIDDEN: full-file formatting (prettier/eslint auto-fix on whole file)
+    - FORBIDDEN: reordering imports unless explicitly requested
+    - FORBIDDEN: whitespace-only changes outside edit region
+    - FORBIDDEN: refactoring unrelated code "while we're here"
+    - ALLOWED: only touch lines directly related to the task
+    - ALLOWED: add/delete/modify specific functions/blocks
+    - Guideline: diff should be <= 50 lines for typical tasks
+
+  # Rule 3: Anchor Verification (MANDATORY)
+  anchorVerification:
+    - BEFORE any edit, AI MUST identify 2-3 anchor lines in target file
+    - Anchors MUST be exact string matches (not fuzzy)
+    - AI MUST output: "Anchor A1: <exact line content>"
+    - If anchor NOT found, STOP with "ANCHOR_NOT_FOUND: <attempted anchor>"
+    - After edit, AI MUST re-verify anchors still exist
+
+  # Rule 4: Self-Check Template (MANDATORY OUTPUT)
+  selfCheckTemplate:
+    required: true
+    format: |
+      ## 修改点列表
+      - File: <path>
+        - Line <N>: <brief description>
+        - Line <M>: <brief description>
+
+      ## Anchor 命中确认
+      - A1: <anchor line content> ✅ Found at Line <N>
+      - A2: <anchor line content> ✅ Found at Line <M>
+
+      ## 5 行内自检
+      ```<start>:<end>:<filepath>
+      <actual code snippet after edit>
+      ```
+      - ✅ Syntax valid
+      - ✅ No unintended changes
+      - ✅ Anchors still present
+      - ✅ Diff <= 50 lines (or explain why larger)
+      - ✅ No formatting-only changes
+
+# =====================================================
+# PROJECT-SPECIFIC CONVENTIONS (REFERENCE)
+# =====================================================
+# These are NOT enforced by Cursor but serve as reminders
+
+projectConventions:
+  # Pagination Headers (Backend → Frontend)
+  paginationHeaders:
+    - Backend MUST return: X-Total-Count, X-Page-Num, X-Page-Size
+    - Frontend MUST read via: readPageHeaders(res._headers)
+    - Case-insensitive: support x-total-count / X-Total-Count / X-TOTAL-COUNT
+    - Missing headers: return null (do NOT throw error)
+
+  # Sorting Whitelist
+  sortingWhitelist:
+    - Backend MUST maintain a switch-case whitelist in Service
+    - Frontend MUST declare FRONT_SORT_FIELDS array
+    - Dev mode MUST run contract check: FRONT ⊆ BACKEND
+    - Unknown sort field → ignore (do NOT throw error)
+
+  # Response Structure
+  responseStructure:
+    - Standard: { code: 200, message: "success", data: [...] }
+    - Pagination info: in response headers (NOT in body)
+    - Error: { code: 4xx/5xx, message: "error detail" }
+
+  # Field Naming
+  fieldNaming:
+    - Backend Entity: camelCase (deptId, idCard)
+    - Database: snake_case (dept_id, id_card)
+    - Frontend: camelCase (deptId, idCard)
+    - FORBIDDEN: mixing departmentId and deptId in same response
+
+# =====================================================
 # END OF RULES
 # =====================================================
