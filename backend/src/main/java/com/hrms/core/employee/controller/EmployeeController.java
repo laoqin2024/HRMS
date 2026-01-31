@@ -44,6 +44,13 @@ public class EmployeeController {
     public Result<List<EmployeeVO>> list(
             @RequestParam(required = false) Integer pageNum,
             @RequestParam(required = false) Integer pageSize,
+            @RequestParam(required = false) String name,
+            @RequestParam(required = false) Long deptId,
+            @RequestParam(required = false) Long positionId,
+            @RequestParam(required = false) Integer status,
+            @RequestParam(required = false) Integer employmentType,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder,
             HttpServletResponse response) {
         
         List<EmployeeVO> records;
@@ -64,7 +71,11 @@ public class EmployeeController {
             }
             
             // 执行分页查询
-            Page<EmployeeVO> page = employeeService.listVOPage(pageNum, pageSize);
+            Page<EmployeeVO> page = employeeService.listVOPage(
+                    pageNum, pageSize,
+                    name, deptId, positionId, status, employmentType,
+                    sortField, sortOrder
+            );
             records = page.getRecords();
             
             // 分页信息放 Header（符合铁律第5条）

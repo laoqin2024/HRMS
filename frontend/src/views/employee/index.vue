@@ -19,7 +19,7 @@
             <el-input v-model="searchForm.keyword" placeholder="姓名或员工编号" clearable style="width: 200px;" />
           </el-form-item>
           <el-form-item label="部门">
-            <el-select v-model="searchForm.deptId" placeholder="全部" clearable style="width: 150px;">
+            <el-select v-model="searchForm.deptId" placeholder="全部" clearable style="width: 150px;" @change="handleDeptChange">
               <el-option label="全部" :value="null" />
               <el-option
                 v-for="dept in departmentOptions"
@@ -30,7 +30,7 @@
             </el-select>
           </el-form-item>
           <el-form-item label="岗位">
-            <el-select v-model="searchForm.positionId" placeholder="全部" clearable style="width: 150px;">
+            <el-select v-model="searchForm.positionId" placeholder="全部" clearable style="width: 150px;" @change="handlePositionChange">
               <el-option label="全部" :value="null" />
               <el-option
                 v-for="pos in filteredSearchPositionOptions"
@@ -41,7 +41,24 @@
             </el-select>
           </el-form-item>
           <el-form-item label="状态">
-            <el-input v-model="searchForm.status" placeholder="请输入状态" clearable style="width: 120px;" />
+            <el-select v-model="searchForm.status" placeholder="全部" clearable style="width: 120px;" @change="handleStatusChange">
+              <el-option
+                v-for="item in statusOptions"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="用工类型">
+            <el-select v-model="searchForm.employmentType" placeholder="全部" clearable style="width: 120px;" @change="handleEmploymentTypeChange">
+              <el-option
+                v-for="item in employmentTypeOptions"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
           </el-form-item>
           <el-form-item>
             <el-button type="primary" @click="handleSearch">搜索</el-button>
@@ -49,13 +66,17 @@
           </el-form-item>
         </el-form>
       </div>
-      <el-table :data="filteredList" style="width: 100%">
-        <el-table-column prop="employeeNo" label="员工编号">
+      <!-- 排序提示 -->
+      <div style="margin-bottom: 8px; font-size: 12px; color: #f56c6c; font-weight: bold;">
+        排序说明：点击表头可切换 升序 → 降序 → 取消
+      </div>
+      <el-table :data="filteredList" style="width: 100%" @sort-change="handleSortChange" border stripe table-layout="fixed">
+        <el-table-column prop="employeeNo" label="员工编号" width="120" sortable="custom" show-overflow-tooltip>
           <template #default="scope">
             {{ scope.row.employeeNo || '-' }}
           </template>
         </el-table-column>
-        <el-table-column prop="name" label="姓名">
+        <el-table-column prop="name" label="姓名" width="100" sortable="custom" show-overflow-tooltip>
           <template #default="scope">
             {{ scope.row.name || '-' }}
           </template>
@@ -65,70 +86,118 @@
             {{ scope.row.genderName || labelOf(genderOptions, scope.row.gender) }}
           </template>
         </el-table-column>
-        <el-table-column label="年龄" width="80">
+        <el-table-column prop="age" label="年龄" width="90" sortable="custom">
           <template #default="scope">
             {{ scope.row.age ?? '-' }}
           </template>
         </el-table-column>
-        <el-table-column label="部门" width="120">
+        <el-table-column prop="deptId" label="部门" width="180" sortable="custom" show-overflow-tooltip>
           <template #default="scope">
             {{ getDeptName(scope.row.departmentId || scope.row.deptId) || '-' }}
           </template>
         </el-table-column>
-        <el-table-column label="岗位" width="120">
+        <el-table-column prop="positionId" label="岗位" width="180" sortable="custom" show-overflow-tooltip>
           <template #default="scope">
-            {{ getPositionName(scope.row.positionId) || '-' }}
+            <span style="white-space: nowrap;">
+              {{ getPositionName(scope.row.positionId) || '-' }}
+              <el-tag v-if="getPositionStatus(scope.row.positionId) === 0" size="small" type="info" style="margin-left: 4px;">已禁用</el-tag>
+            </span>
           </template>
         </el-table-column>
-        <el-table-column label="用工类型" width="110">
+        <el-table-column prop="hireDate" label="入职日期" width="120" sortable="custom" show-overflow-tooltip>
           <template #default="scope">
-            {{ scope.row.employmentTypeName || labelOf(employmentTypeOptions, scope.row.employmentType) }}
+            {{ toDateString(scope.row.hireDate) || '-' }}
           </template>
         </el-table-column>
-        <el-table-column label="户籍省/市/区" min-width="160">
+        <el-table-column label="户籍省/市" width="110" show-overflow-tooltip>
           <template #default="scope">
-            {{ formatRegion(scope.row.hukouProvince, scope.row.hukouCity, scope.row.hukouDistrict) }}
+            {{ [scope.row.hukouProvince, scope.row.hukouCity].filter(Boolean).join(' / ') || '-' }}
           </template>
         </el-table-column>
-        <el-table-column label="现居省/市/区" min-width="160">
-          <template #default="scope">
-            {{ formatRegion(scope.row.residenceProvince, scope.row.residenceCity, scope.row.residenceDistrict) }}
-          </template>
-        </el-table-column>
-        <el-table-column prop="phone" label="手机号">
+        <el-table-column prop="phone" label="手机号" width="120" show-overflow-tooltip>
           <template #default="scope">
             {{ scope.row.phone || '-' }}
           </template>
         </el-table-column>
-        <el-table-column prop="email" label="邮箱" min-width="160">
-          <template #default="scope">
-            {{ scope.row.email || '-' }}
-          </template>
-        </el-table-column>
-        <el-table-column prop="status" label="状态" width="100">
+        <el-table-column prop="status" label="状态" width="80">
           <template #default="scope">
             {{ scope.row.statusName || labelOf(statusOptions, scope.row.status) }}
           </template>
         </el-table-column>
-        <el-table-column prop="resignDate" label="离职日期" width="120">
-          <template #default="scope">
-            {{ scope.row.resignDate || '-' }}
-          </template>
-        </el-table-column>
-        <el-table-column prop="createTime" label="创建时间" width="180">
+        <el-table-column prop="createTime" label="创建时间" width="160" sortable="custom" show-overflow-tooltip>
           <template #default="scope">
             {{ formatDateTime(scope.row.createTime) }}
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="240">
+        <el-table-column label="操作" width="220" fixed="right">
           <template #default="scope">
-            <el-button v-if="canOperate('employee:edit')" size="small" @click="handleEdit(scope.row)">编辑</el-button>
-            <el-button v-if="canOperate('employee:edit')" size="small" type="warning" @click="handleEmployeeEvent(scope.row)">异动</el-button>
-            <el-button v-if="canOperate('employee:delete')" size="small" type="danger" @click="handleDelete(scope.row)">删除</el-button>
-            <el-button v-if="canOperate('employee:view')" size="small" @click="handleView(scope.row)">查看</el-button>
+            <div class="op-actions">
+              <!-- 主操作：始终一行显示 -->
+              <el-button
+                v-if="canOperate('employee:edit')"
+                size="small"
+                type="primary"
+                plain
+                @click="handleEdit(scope.row)"
+              >
+                编辑
+              </el-button>
+
+              <el-button
+                v-if="canOperate('employee:view')"
+                size="small"
+                plain
+                @click="handleView(scope.row)"
+              >
+                查看
+              </el-button>
+
+              <!-- 次要操作：收纳到更多 -->
+              <el-dropdown
+                v-if="canOperate('employee:edit') || canOperate('employee:delete')"
+                trigger="click"
+                placement="bottom-end"
+              >
+                <el-button size="small" class="op-more" plain>
+                  更多
+                </el-button>
+
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item
+                      v-if="canOperate('employee:edit')"
+                      @click="handleEmployeeEvent(scope.row)"
+                    >
+                      异动
+                    </el-dropdown-item>
+
+                    <el-dropdown-item
+                      v-if="canOperate('employee:delete')"
+                      divided
+                      class="danger-item"
+                      @click="handleDelete(scope.row)"
+                    >
+                      删除
+                    </el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+            </div>
           </template>
         </el-table-column>
       </el-table>
+      
+      <!-- 分页组件 -->
+      <el-pagination
+        v-model:current-page="pageNum"
+        v-model:page-size="pageSize"
+        :page-sizes="[10, 20, 50, 100]"
+        :total="total"
+        layout="total, sizes, prev, pager, next, jumper"
+        style="margin-top: 16px; justify-content: flex-end;"
+        @size-change="handleSizeChange"
+        @current-change="handlePageChange"
+      />
     </el-card>
 
     <el-dialog
@@ -143,6 +212,20 @@
         :rules="formRules"
         label-width="120px"
       >
+        <!-- 当前状态信息条（仅查看模式显示） -->
+        <div v-if="dialogMode === 'view'" style="margin-bottom: 16px; padding: 12px; background: #f5f7fa; border-radius: 4px; border-left: 4px solid #67c23a;">
+          <div style="display: flex; gap: 24px; font-size: 13px; color: #606266;">
+            <div>
+              <span style="color: #909399;">当前状态：</span>
+              <span style="font-weight: 500;">{{ currentEmployeeEffectiveStatus.statusLabel }}</span>
+            </div>
+            <div style="flex: 1;">
+              <span style="color: #909399;">最近异动：</span>
+              <span style="font-weight: 500;">{{ latestEmployeeEventSummary }}</span>
+            </div>
+          </div>
+        </div>
+
         <el-tabs v-model="activeTab">
           <el-tab-pane label="基本信息" name="basic">
             <el-form-item v-if="shouldShowField('employeeNo')" label="员工编号" prop="employeeNo">
@@ -291,6 +374,95 @@
               <el-input v-model="formData.remark" type="textarea" rows="3" placeholder="请输入备注" :disabled="dialogMode === 'view' || !canWrite" />
             </el-form-item>
           </el-tab-pane>
+
+          <!-- 异动记录（仅查看模式显示） -->
+          <el-tab-pane v-if="dialogMode === 'view'" label="异动记录" name="events">
+            <el-table
+              :data="employeeEventList"
+              style="width: 100%"
+              border
+              stripe
+              table-layout="fixed"
+              v-loading="employeeEventLoading"
+              @row-click="handleEmployeeEventRowClick"
+            >
+              <el-table-column prop="effectiveDate" label="生效日期" width="120" show-overflow-tooltip>
+                <template #default="scope">
+                  {{ scope.row.effectiveDate || '-' }}
+                </template>
+              </el-table-column>
+
+              <el-table-column prop="eventType" label="类型" width="90" show-overflow-tooltip>
+                <template #default="scope">
+                  {{ scope.row.eventTypeName || getEventTypeLabel(scope.row.eventType) }}
+                  <el-tag v-if="scope.row.id === currentEmployeeEffectiveStatus.latestEvent?.id" type="success" size="small" style="margin-left: 4px;">当前</el-tag>
+                </template>
+              </el-table-column>
+
+              <el-table-column label="调入部门" width="160" show-overflow-tooltip>
+                <template #default="scope">
+                  {{ getDeptName(getAfterDeptId(scope.row)) || '-' }}
+                </template>
+              </el-table-column>
+
+              <el-table-column label="调入岗位" width="160" show-overflow-tooltip>
+                <template #default="scope">
+                  {{ getPositionName(getAfterPositionId(scope.row)) || '-' }}
+                </template>
+              </el-table-column>
+
+              <el-table-column prop="afterStatus" label="状态" width="90" show-overflow-tooltip>
+                <template #default="scope">
+                  {{ scope.row.afterStatusName || labelOf(statusOptions, getAfterStatus(scope.row)) }}
+                </template>
+              </el-table-column>
+
+              <el-table-column prop="reason" label="原因" min-width="180" show-overflow-tooltip>
+                <template #default="scope">
+                  {{ scope.row.reason || '-' }}
+                </template>
+              </el-table-column>
+
+              <el-table-column prop="remark" label="备注" min-width="180" show-overflow-tooltip>
+                <template #default="scope">
+                  {{ scope.row.remark || '-' }}
+                </template>
+              </el-table-column>
+
+              <el-table-column prop="createTime" label="创建时间" width="160" show-overflow-tooltip>
+                <template #default="scope">
+                  {{ formatDateTime(scope.row.createTime) }}
+                </template>
+              </el-table-column>
+
+              <el-table-column label="操作" width="100" fixed="right">
+                <template #default="scope">
+                  <el-button size="small" plain @click.stop="openEmployeeEventDetail(scope.row)">
+                    详情
+                  </el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+
+            <!-- 分页组件 -->
+            <el-pagination
+              v-model:current-page="employeeEventPageNum"
+              v-model:page-size="employeeEventPageSize"
+              :page-sizes="[10, 20, 50, 100]"
+              :total="employeeEventTotal"
+              layout="total, sizes, prev, pager, next, jumper"
+              style="margin-top: 16px; justify-content: flex-end;"
+              @size-change="handleEmployeeEventSizeChange"
+              @current-change="handleEmployeeEventPageChange"
+            />
+
+            <div
+              v-if="!employeeEventLoading && employeeEventTotal === 0"
+              style="margin-top: 8px; font-size: 12px; color: #909399;"
+            >
+              暂无异动记录
+            </div>
+          </el-tab-pane>
         </el-tabs>
       </el-form>
       <template #footer>
@@ -301,6 +473,175 @@
           <el-button @click="dialogVisible = false">取消</el-button>
           <el-button type="primary" :loading="submitLoading" @click="handleSubmit">确定</el-button>
         </template>
+      </template>
+    </el-dialog>
+
+    <!-- 异动记录详情弹窗 -->
+    <el-dialog
+      v-model="employeeEventDetailVisible"
+      title="异动记录详情"
+      width="680px"
+      @close="handleEmployeeEventDetailClose"
+    >
+      <!-- 摘要展示区 -->
+      <div style="margin-bottom: 16px; padding: 12px; background: #f5f7fa; border-radius: 4px; border-left: 4px solid #409eff;">
+        <div style="display: flex; align-items: center; justify-content: space-between;">
+          <div style="font-size: 13px; color: #606266; font-weight: 500;">
+            <span style="color: #909399;">摘要：</span>{{ buildEmployeeEventSummaryText(employeeEventDetail) }}
+          </div>
+          <el-tag v-if="employeeEventDetail?.id === currentEmployeeEffectiveStatus.latestEvent?.id" type="success" size="small">当前生效</el-tag>
+        </div>
+      </div>
+
+      <el-descriptions :column="2" border>
+        <el-descriptions-item label="生效日期">
+          {{ employeeEventDetail?.effectiveDate || '-' }}
+        </el-descriptions-item>
+        <el-descriptions-item label="异动类型">
+          {{ employeeEventDetail?.eventTypeName || getEventTypeLabel(employeeEventDetail?.eventType) }}
+        </el-descriptions-item>
+
+        <el-descriptions-item label="调入部门">
+          {{ getDeptName(getAfterDeptId(employeeEventDetail)) || '-' }}
+        </el-descriptions-item>
+        <el-descriptions-item label="调入岗位">
+          {{ getPositionName(getAfterPositionId(employeeEventDetail)) || '-' }}
+        </el-descriptions-item>
+
+        <el-descriptions-item label="变更后状态">
+          {{ employeeEventDetail?.afterStatusName || labelOf(statusOptions, getAfterStatus(employeeEventDetail)) }}
+        </el-descriptions-item>
+        <el-descriptions-item label="创建时间">
+          {{ formatDateTime(employeeEventDetail?.createTime) }}
+        </el-descriptions-item>
+
+        <el-descriptions-item label="原因" :span="2">
+          {{ employeeEventDetail?.reason || '-' }}
+        </el-descriptions-item>
+        <el-descriptions-item label="备注" :span="2">
+          {{ employeeEventDetail?.remark || '-' }}
+        </el-descriptions-item>
+      </el-descriptions>
+
+      <!-- 变更对比 -->
+      <div style="margin-top: 20px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+          <h4 style="margin: 0; font-size: 14px; font-weight: 600;">变更对比</h4>
+          <el-button 
+            size="small" 
+            plain 
+            @click="showUnchangedDiff = !showUnchangedDiff"
+            :disabled="unchangedEmployeeEventDiffRows.length === 0"
+          >
+            {{ showUnchangedDiff ? '收起未变更项' : (unchangedEmployeeEventDiffRows.length > 0 ? `展开未变更项（${unchangedEmployeeEventDiffRows.length}）` : '无未变更项') }}
+          </el-button>
+        </div>
+        <el-table 
+          :data="displayedEmployeeEventDiffRows" 
+          border 
+          stripe 
+          style="width: 100%"
+          :row-class-name="getEmployeeEventDiffRowClass"
+          highlight-current-row
+          @row-click="handleEmployeeEventDiffRowClick"
+        >
+          <el-table-column label="字段" width="120">
+            <template #default="scope">
+              <span>{{ scope.row.fieldLabel }}</span>
+              <el-tag v-if="scope.row.changed" type="warning" size="small" style="margin-left: 8px;">已变更</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="beforeText" label="变更前" show-overflow-tooltip />
+          <el-table-column prop="afterText" label="变更后" show-overflow-tooltip />
+          <el-table-column label="操作" width="90" fixed="right">
+            <template #default="scope">
+              <el-button
+                v-if="scope.row.changed"
+                size="small"
+                plain
+                @click.stop="copyEmployeeEventDiffRowText(scope.row)"
+              >
+                复制
+              </el-button>
+              <span v-else style="color:#909399;font-size:12px;">-</span>
+            </template>
+          </el-table-column>
+        </el-table>
+
+        <!-- 未变更项折叠区 -->
+        <div v-if="showUnchangedDiff" style="margin-top: 12px;">
+          <div style="margin-bottom: 8px; font-size: 13px; font-weight: 600; color: #303133;">未变更项</div>
+          <el-table
+            :data="unchangedEmployeeEventDiffRows"
+            border
+            stripe
+            style="width: 100%"
+            :row-class-name="getEmployeeEventDiffRowClass"
+          >
+            <el-table-column label="字段" width="120">
+              <template #default="scope">
+                <span>{{ scope.row.fieldLabel }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="beforeText" label="变更前" show-overflow-tooltip />
+            <el-table-column prop="afterText" label="变更后" show-overflow-tooltip />
+          </el-table>
+        </div>
+      </div>
+
+      <template #footer>
+        <div class="event-detail-footer">
+          <div class="event-detail-footer__left">
+            <el-button 
+              @click="showPrevEmployeeEvent" 
+              :disabled="!canGoPrev || isCrossPaging"
+              :loading="isCrossPaging"
+            >
+              上一条
+            </el-button>
+            <el-button 
+              @click="showNextEmployeeEvent" 
+              :disabled="!canGoNext || isCrossPaging"
+              :loading="isCrossPaging"
+            >
+              下一条
+            </el-button>
+            <span class="event-detail-footer__hint">支持键盘 ← →</span>
+            <span class="event-detail-footer__hint">第 {{ currentEmployeeEventNo }} 条 / 共 {{ employeeEventTotalCount }} 条</span>
+          </div>
+
+          <div class="event-detail-footer__right">
+            <el-input-number
+              v-model="jumpEmployeeEventNo"
+              :min="1"
+              :max="maxJumpEmployeeEventNo"
+              :disabled="employeeEventTotalCount === 0 || isCrossPaging"
+              size="small"
+              style="width: 140px;"
+            />
+            <el-button
+              size="small"
+              :disabled="employeeEventTotalCount === 0 || isCrossPaging"
+              :loading="isCrossPaging"
+              @click="jumpToEmployeeEventNo"
+            >
+              跳转
+            </el-button>
+            <el-button @click="copyEmployeeEventDetailText" :disabled="!employeeEventDetail">复制全部</el-button>
+            <el-button @click="copyEmployeeEventChangedOnlyText" :disabled="!employeeEventDetail">复制仅变更项</el-button>
+            <el-button
+              @click="copyEmployeeEventDiffRowText(selectedEmployeeEventDiffRow)"
+              :disabled="!selectedEmployeeEventDiffRow || !selectedEmployeeEventDiffRow.changed"
+            >
+              复制当前变更项
+            </el-button>
+            <el-button @click="exportEmployeeEventDetailTextFile" :disabled="!employeeEventDetail">导出详情(.txt)</el-button>
+            <el-button @click="exportEmployeeEventChangedOnlyTextFile" :disabled="!employeeEventDetail">导出仅变更(.txt)</el-button>
+            <el-button @click="exportEmployeeEventDetailMarkdownFile" :disabled="!employeeEventDetail">导出详情(.md)</el-button>
+            <el-button @click="exportEmployeeEventChangedOnlyMarkdownFile" :disabled="!employeeEventDetail">导出仅变更(.md)</el-button>
+            <el-button type="primary" @click="employeeEventDetailVisible = false">关闭</el-button>
+          </div>
+        </div>
       </template>
     </el-dialog>
 
@@ -340,7 +681,7 @@
           </el-form-item>
           <el-form-item label="调入岗位" prop="afterPositionId">
             <el-select v-model="eventFormData.afterPositionId" placeholder="请选择岗位" style="width: 100%">
-              <el-option v-for="pos in positionOptions" :key="pos.id" :label="pos.name" :value="pos.id" />
+              <el-option v-for="pos in enabledEventPositionOptions" :key="pos.id" :label="formatPositionLabel(pos)" :value="pos.id" />
             </el-select>
           </el-form-item>
         </template>
@@ -354,7 +695,7 @@
           </el-form-item>
           <el-form-item label="入职岗位" prop="afterPositionId">
             <el-select v-model="eventFormData.afterPositionId" placeholder="请选择岗位" style="width: 100%">
-              <el-option v-for="pos in positionOptions" :key="pos.id" :label="pos.name" :value="pos.id" />
+              <el-option v-for="pos in enabledEventPositionOptions" :key="pos.id" :label="formatPositionLabel(pos)" :value="pos.id" />
             </el-select>
           </el-form-item>
         </template>
@@ -382,13 +723,14 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, watch, nextTick } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { getEmployeeList, saveEmployee, updateEmployee, deleteEmployee } from '@/api/employee'
 import { getDepartmentList } from '@/api/department'
 import { getPositionList } from '@/api/position'
-import { createEmployeeEvent } from '@/api/employeeEvent'
+import { createEmployeeEvent, listEmployeeEvents } from '@/api/employeeEvent'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { usePermission } from '@/utils/permission'
+import { readPageHeaders } from '@/utils/pageHeaders'
 import { 
   GENDER_OPTIONS, 
   EMPLOYMENT_TYPE_OPTIONS, 
@@ -403,6 +745,18 @@ const filteredList = ref([])
 const departmentOptions = ref([])
 const positionOptions = ref([])
 const submitLoading = ref(false)
+
+// 分页状态
+const pageNum = ref(1)
+const pageSize = ref(10)
+const total = ref(0)
+
+// 排序状态
+const sortField = ref(null)
+const sortOrder = ref(null)
+
+// 请求序号（防止响应乱序覆盖）
+let loadSeq = 0
 
 // 使用统一枚举常量
 const genderOptions = GENDER_OPTIONS
@@ -454,6 +808,1063 @@ const isEdit = ref(false)
 const dialogMode = ref('create')
 const activeTab = ref('basic')
 
+
+// ===== 异动记录（查看详情专用） =====
+const employeeEventList = ref([])
+const employeeEventLoading = ref(false)
+let employeeEventLoadSeq = 0
+const employeeEventPageNum = ref(1)
+const employeeEventPageSize = ref(10)
+const employeeEventTotal = ref(0)
+
+// 异动记录懒加载标记（避免反复请求）
+const employeeEventLoaded = ref(false)
+
+// 异动记录详情弹窗
+const employeeEventDetailVisible = ref(false)
+const employeeEventDetail = ref(null)
+const employeeEventDiffRows = ref([])
+const onlyShowChangedDiff = ref(true)
+const currentEmployeeEventIndex = ref(-1)
+const showUnchangedDiff = ref(false)
+const selectedEmployeeEventDiffRow = ref(null)
+const pendingCrossPageOpen = ref(null)
+const isCrossPaging = ref(false)
+const crossPageSeq = ref(0)
+const jumpEmployeeEventNo = ref(1)
+
+const displayedEmployeeEventDiffRows = computed(() => {
+  return employeeEventDiffRows.value.filter(row => row.changed)
+})
+
+const unchangedEmployeeEventDiffRows = computed(() => {
+  return employeeEventDiffRows.value.filter(row => !row.changed)
+})
+
+// 判断是否可以上一条（包含跨页）
+const canGoPrev = computed(() => {
+  if (currentEmployeeEventIndex.value > 0) return true
+  if (employeeEventPageNum.value > 1) return true
+  return false
+})
+
+// 判断是否可以下一条（包含跨页）
+const canGoNext = computed(() => {
+  if (currentEmployeeEventIndex.value < employeeEventList.value.length - 1) return true
+  if (employeeEventPageNum.value * employeeEventPageSize.value < employeeEventTotal.value) return true
+  return false
+})
+
+const currentEmployeeEventNo = computed(() => {
+  if (currentEmployeeEventIndex.value < 0) return 0
+  const base = (employeeEventPageNum.value - 1) * employeeEventPageSize.value
+  return base + currentEmployeeEventIndex.value + 1
+})
+
+const employeeEventTotalCount = computed(() => {
+  return Number(employeeEventTotal.value || 0)
+})
+
+const maxJumpEmployeeEventNo = computed(() => {
+  return employeeEventTotalCount.value > 0 ? employeeEventTotalCount.value : 1
+})
+
+const currentEmployeeEffectiveStatus = computed(() => {
+  if (!employeeEventList.value || employeeEventList.value.length === 0) {
+    // 无异动记录：回退到员工表单 status
+    const statusValue = formData.status
+    const statusLabel = labelOf(statusOptions, statusValue) || '-'
+    return { statusValue, statusLabel, latestEvent: null }
+  }
+
+  // 从当前已加载的异动记录中找最新生效的一条
+  let latestEvent = null
+  let maxEffectiveDate = ''
+  let maxCreateTime = ''
+
+  for (const ev of employeeEventList.value) {
+    const effectiveDate = ev.effectiveDate || ''
+    const createTime = ev.createTime || ''
+
+    if (effectiveDate > maxEffectiveDate || 
+        (effectiveDate === maxEffectiveDate && createTime > maxCreateTime)) {
+      maxEffectiveDate = effectiveDate
+      maxCreateTime = createTime
+      latestEvent = ev
+    }
+  }
+
+  if (!latestEvent) {
+    const statusValue = formData.status
+    const statusLabel = labelOf(statusOptions, statusValue) || '-'
+    return { statusValue, statusLabel, latestEvent: null }
+  }
+
+  const statusValue = getAfterStatus(latestEvent)
+  const statusLabel = labelOf(statusOptions, statusValue) || '-'
+  return { statusValue, statusLabel, latestEvent }
+})
+
+const latestEmployeeEventSummary = computed(() => {
+  const latestEvent = currentEmployeeEffectiveStatus.value.latestEvent
+  return latestEvent ? buildEmployeeEventSummaryText(latestEvent) : '-'
+})
+
+const currentViewedEmployeeId = computed(() => {
+  return formData.id || currentEmployee.value?.id || employeeEventDetail.value?.employeeId || null
+})
+
+const openEmployeeEventDetail = (row) => {
+  // C3: 使用列表内最新对象快照，避免引用过期
+  const latest = employeeEventList.value.find(x => x.id === row?.id) || row
+  employeeEventDetail.value = latest || null
+  employeeEventDiffRows.value = buildEmployeeEventDiffRows(latest)
+  showUnchangedDiff.value = false
+  selectedEmployeeEventDiffRow.value = null
+  
+  // 计算当前记录在列表中的索引
+  if (latest && employeeEventList.value.length > 0) {
+    const index = employeeEventList.value.findIndex(item => item.id === latest.id)
+    currentEmployeeEventIndex.value = index
+  } else {
+    currentEmployeeEventIndex.value = -1
+  }
+  
+  employeeEventDetailVisible.value = true
+  jumpEmployeeEventNo.value = currentEmployeeEventNo.value || 1
+}
+
+const handleEmployeeEventRowClick = (row) => {
+  openEmployeeEventDetail(row)
+}
+
+const openEmployeeEventAtPage = async (targetPageNum, openWhich, targetIndex = null) => {
+  const employeeId = currentViewedEmployeeId.value
+  if (!employeeId) return false
+
+  // 跨页加载锁：防连点并发
+  if (isCrossPaging.value) return false
+
+  isCrossPaging.value = true
+  const op = ++crossPageSeq.value
+  pendingCrossPageOpen.value = { direction: openWhich, targetIndex }
+
+  try {
+    employeeEventPageNum.value = targetPageNum
+    const result = await loadEmployeeEvents(employeeId)
+
+    // 旧操作丢弃
+    if (op !== crossPageSeq.value) return false
+    if (!result?.ok) return false
+
+    // 回执校验（后端不返回时跳过）
+    if (result.pageNum !== null && result.pageNum !== targetPageNum) {
+      ElMessage.warning('分页回执异常，已取消打开（避免串数据）')
+      return false
+    }
+    if (result.pageSize !== null && result.pageSize !== employeeEventPageSize.value) {
+      ElMessage.warning('分页大小回执异常，已取消打开')
+      return false
+    }
+    if (result.total !== null) {
+      employeeEventTotal.value = result.total
+    }
+
+    const list = employeeEventList.value || []
+    let row = null
+
+    if (typeof targetIndex === 'number' && targetIndex >= 0 && targetIndex < list.length) {
+      row = list[targetIndex]
+    } else {
+      row = openWhich === 'first' ? list[0] : list[list.length - 1]
+    }
+
+    if (!row) {
+      ElMessage.warning('该页无记录，无法打开详情')
+      return false
+    }
+
+    openEmployeeEventDetail(row)
+    return true
+  } finally {
+    pendingCrossPageOpen.value = null
+    isCrossPaging.value = false
+  }
+}
+
+const showPrevEmployeeEvent = async () => {
+  // 当前页内有上一条
+  if (currentEmployeeEventIndex.value > 0) {
+    const prevIndex = currentEmployeeEventIndex.value - 1
+    const prevRow = employeeEventList.value[prevIndex]
+    if (prevRow) {
+      employeeEventDetail.value = prevRow
+      employeeEventDiffRows.value = buildEmployeeEventDiffRows(prevRow)
+      showUnchangedDiff.value = false
+      selectedEmployeeEventDiffRow.value = null
+      currentEmployeeEventIndex.value = prevIndex
+      jumpEmployeeEventNo.value = currentEmployeeEventNo.value || 1
+    }
+    return
+  }
+
+  // 跨页：到上一页的最后一条（必须 await）
+  if (employeeEventPageNum.value > 1) {
+    await openEmployeeEventAtPage(employeeEventPageNum.value - 1, 'last')
+  }
+}
+
+const showNextEmployeeEvent = async () => {
+  // 当前页内有下一条
+  if (currentEmployeeEventIndex.value < employeeEventList.value.length - 1) {
+    const nextIndex = currentEmployeeEventIndex.value + 1
+    const nextRow = employeeEventList.value[nextIndex]
+    if (nextRow) {
+      employeeEventDetail.value = nextRow
+      employeeEventDiffRows.value = buildEmployeeEventDiffRows(nextRow)
+      showUnchangedDiff.value = false
+      selectedEmployeeEventDiffRow.value = null
+      currentEmployeeEventIndex.value = nextIndex
+      jumpEmployeeEventNo.value = currentEmployeeEventNo.value || 1
+    }
+    return
+  }
+
+  // 跨页：到下一页的第一条（必须 await）
+  if (employeeEventPageNum.value * employeeEventPageSize.value < employeeEventTotal.value) {
+    await openEmployeeEventAtPage(employeeEventPageNum.value + 1, 'first')
+  }
+}
+
+const jumpToEmployeeEventNo = async () => {
+  const total = employeeEventTotalCount.value
+  if (!total) {
+    ElMessage.warning('暂无可跳转记录')
+    return
+  }
+
+  let n = Number(jumpEmployeeEventNo.value)
+  if (!Number.isFinite(n)) n = 1
+  if (n < 1) n = 1
+  if (n > total) n = total
+
+  // 计算目标页与页内索引（n 从 1 开始）
+  const size = employeeEventPageSize.value
+  const targetPage = Math.ceil(n / size)
+  const targetIndex = (n - 1) % size
+
+  // 若目标就在当前页，直接打开对应 index
+  if (targetPage === employeeEventPageNum.value) {
+    const row = employeeEventList.value?.[targetIndex]
+    if (!row) {
+      ElMessage.warning('该位置无记录')
+      return
+    }
+    openEmployeeEventDetail(row)
+    return
+  }
+
+  // 跨页：await 加载并打开指定 index
+  await openEmployeeEventAtPage(targetPage, 'first', targetIndex)
+}
+
+const handleEmployeeEventDetailKeydown = (e) => {
+  if (isCrossPaging.value) return
+  
+  // 防止在输入框内误触
+  const target = e.target
+  if (target && (
+    target.tagName === 'INPUT' ||
+    target.tagName === 'TEXTAREA' ||
+    target.isContentEditable
+  )) {
+    return
+  }
+  
+  // 左箭头：上一条
+  if (e.key === 'ArrowLeft') {
+    e.preventDefault()
+    if (canGoPrev.value) {
+      showPrevEmployeeEvent()
+    }
+  }
+  
+  // 右箭头：下一条
+  if (e.key === 'ArrowRight') {
+    e.preventDefault()
+    if (canGoNext.value) {
+      showNextEmployeeEvent()
+    }
+  }
+  
+  // Esc：关闭弹窗
+  if (e.key === 'Escape') {
+    employeeEventDetailVisible.value = false
+  }
+}
+
+const handleEmployeeEventDetailClose = () => {
+  employeeEventDetailVisible.value = false
+  employeeEventDetail.value = null
+  employeeEventDiffRows.value = []
+  onlyShowChangedDiff.value = true
+  currentEmployeeEventIndex.value = -1
+  showUnchangedDiff.value = false
+  selectedEmployeeEventDiffRow.value = null
+  pendingCrossPageOpen.value = null
+  isCrossPaging.value = false
+  jumpEmployeeEventNo.value = 1
+}
+
+const safeParseJson = (str) => {
+  if (!str || typeof str !== 'string') return null
+  try {
+    return JSON.parse(str)
+  } catch (e) {
+    return null
+  }
+}
+
+const getSnapshotValue = (ev, which, keys) => {
+  if (!ev) return null
+
+  // 1) 先尝试直接字段（后端未来可能直接返回）
+  for (const k of keys) {
+    if (ev[k] !== undefined && ev[k] !== null && ev[k] !== '') return ev[k]
+  }
+
+  // 2) 再从 snapshot JSON 里取
+  const raw = which === 'before' ? ev.beforeSnapshot : ev.afterSnapshot
+  const obj = safeParseJson(raw)
+  if (!obj) return null
+
+  for (const k of keys) {
+    if (obj[k] !== undefined && obj[k] !== null && obj[k] !== '') return obj[k]
+  }
+
+  return null
+}
+
+const getAfterDeptId = (ev) => getSnapshotValue(ev, 'after', ['afterDepartmentId', 'afterDeptId', 'deptId', 'departmentId'])
+const getAfterPositionId = (ev) => getSnapshotValue(ev, 'after', ['afterPositionId', 'afterPosId', 'positionId'])
+const getAfterStatus = (ev) => getSnapshotValue(ev, 'after', ['afterStatus', 'status'])
+
+const buildEmployeeEventDiffRows = (ev) => {
+  if (!ev) return []
+
+  const before = safeParseJson(ev.beforeSnapshot)
+  const after = safeParseJson(ev.afterSnapshot)
+
+  if (!before && !after) return []
+
+  // 局部工具函数：归一化数值（处理字符串数字）
+  const toNumOrNull = (v) => {
+    if (v === undefined || v === null || v === '') return null
+    const n = Number(v)
+    return Number.isNaN(n) ? null : n
+  }
+
+  // 局部工具函数：归一化日期（处理空串）
+  const toDateOrDash = (v) => {
+    if (v === undefined || v === null || v === '') return '-'
+    return toDateString(v) || String(v) || '-'
+  }
+
+  const rows = []
+
+  // 部门
+  const beforeDeptId = toNumOrNull(before?.deptId ?? before?.departmentId)
+  const afterDeptId = toNumOrNull(after?.deptId ?? after?.departmentId)
+  const beforeDeptText = getDeptName(beforeDeptId) || '-'
+  const afterDeptText = getDeptName(afterDeptId) || '-'
+  rows.push({
+    fieldLabel: '部门',
+    beforeText: beforeDeptText,
+    afterText: afterDeptText,
+    changed: beforeDeptText !== afterDeptText
+  })
+
+  // 岗位
+  const beforePosId = toNumOrNull(before?.positionId)
+  const afterPosId = toNumOrNull(after?.positionId)
+  const beforePosText = getPositionName(beforePosId) || '-'
+  const afterPosText = getPositionName(afterPosId) || '-'
+  rows.push({
+    fieldLabel: '岗位',
+    beforeText: beforePosText,
+    afterText: afterPosText,
+    changed: beforePosText !== afterPosText
+  })
+
+  // 状态
+  const beforeStatus = toNumOrNull(before?.status)
+  const afterStatus = toNumOrNull(after?.status)
+  const beforeStatusText = labelOf(statusOptions, beforeStatus) || '-'
+  const afterStatusText = labelOf(statusOptions, afterStatus) || '-'
+  rows.push({
+    fieldLabel: '状态',
+    beforeText: beforeStatusText,
+    afterText: afterStatusText,
+    changed: beforeStatusText !== afterStatusText
+  })
+
+  // 入职日期
+  const beforeHireDate = toDateOrDash(before?.hireDate)
+  const afterHireDate = toDateOrDash(after?.hireDate)
+  rows.push({
+    fieldLabel: '入职日期',
+    beforeText: beforeHireDate,
+    afterText: afterHireDate,
+    changed: beforeHireDate !== afterHireDate
+  })
+
+  // 离职日期
+  const beforeResignDate = toDateOrDash(before?.resignDate)
+  const afterResignDate = toDateOrDash(after?.resignDate)
+  rows.push({
+    fieldLabel: '离职日期',
+    beforeText: beforeResignDate,
+    afterText: afterResignDate,
+    changed: beforeResignDate !== afterResignDate
+  })
+
+  return rows
+}
+
+const buildEmployeeEventSummaryText = (ev) => {
+  if (!ev) return '-'
+
+  const effectiveDate = ev.effectiveDate || '-'
+  const eventType = ev.eventType
+
+  // 解析 snapshot
+  const before = safeParseJson(ev.beforeSnapshot)
+  const after = safeParseJson(ev.afterSnapshot)
+
+  // 局部工具函数（复用 buildEmployeeEventDiffRows 的逻辑）
+  const toNumOrNull = (v) => {
+    if (v === undefined || v === null || v === '') return null
+    const n = Number(v)
+    return Number.isNaN(n) ? null : n
+  }
+
+  if (eventType === 2) {
+    // 调岗
+    const beforeDeptId = toNumOrNull(before?.deptId ?? before?.departmentId)
+    const beforePosId = toNumOrNull(before?.positionId)
+    const afterDeptId = toNumOrNull(after?.deptId ?? after?.departmentId)
+    const afterPosId = toNumOrNull(after?.positionId)
+
+    const beforeDept = getDeptName(beforeDeptId) || '-'
+    const beforePos = getPositionName(beforePosId) || '-'
+    const afterDept = getDeptName(afterDeptId) || '-'
+    const afterPos = getPositionName(afterPosId) || '-'
+
+    return `在 ${effectiveDate} 从【${beforeDept}/${beforePos}】调至【${afterDept}/${afterPos}】`
+  } else if (eventType === 1) {
+    // 入职
+    const afterDeptId = toNumOrNull(after?.deptId ?? after?.departmentId)
+    const afterPosId = toNumOrNull(after?.positionId)
+
+    const afterDept = getDeptName(afterDeptId) || '-'
+    const afterPos = getPositionName(afterPosId) || '-'
+
+    return `在 ${effectiveDate} 入职至【${afterDept}/${afterPos}】`
+  } else if (eventType === 3) {
+    // 离职
+    const afterStatus = toNumOrNull(after?.status)
+    const afterStatusText = labelOf(statusOptions, afterStatus) || '-'
+
+    return `在 ${effectiveDate} 办理离职，状态变更为【${afterStatusText}】`
+  }
+
+  return '-'
+}
+
+const getEmployeeEventDiffRowClass = ({ row }) => {
+  return row.changed ? 'diff-row-changed' : 'diff-row-unchanged'
+}
+
+
+const handleEmployeeEventDiffRowClick = (row) => {
+  selectedEmployeeEventDiffRow.value = row || null
+}
+
+const copyEmployeeEventDiffRowText = async (row) => {
+  if (!row) {
+    ElMessage.warning('请先选择一个变更项')
+    return
+  }
+  if (!row.changed) {
+    ElMessage.warning('该项无变更')
+    return
+  }
+  const text = `${row.fieldLabel}：${row.beforeText} -> ${row.afterText}`
+  try {
+    if (navigator?.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      ElMessage.success('已复制当前变更项')
+      return
+    }
+    const textarea = document.createElement('textarea')
+    textarea.value = text
+    textarea.setAttribute('readonly', 'readonly')
+    textarea.style.position = 'fixed'
+    textarea.style.left = '-9999px'
+    textarea.style.top = '-9999px'
+    document.body.appendChild(textarea)
+    textarea.select()
+    const ok = document.execCommand('copy')
+    document.body.removeChild(textarea)
+    if (ok) ElMessage.success('已复制当前变更项')
+    else ElMessage.error('复制失败')
+  } catch (e) {
+    ElMessage.error('复制失败')
+  }
+}
+
+const buildEmployeeEventDetailText = (ev) => {
+  if (!ev) return ''
+  const effectiveDate = ev.effectiveDate || '-'
+  const eventType = ev.eventTypeName || getEventTypeLabel(ev.eventType)
+  const afterDept = getDeptName(getAfterDeptId(ev)) || '-'
+  const afterPos = getPositionName(getAfterPositionId(ev)) || '-'
+  const afterStatus = ev.afterStatusName || labelOf(statusOptions, getAfterStatus(ev)) || '-'
+  const reason = ev.reason || '-'
+  const remark = ev.remark || '-'
+  const createTime = formatDateTime(ev.createTime)
+
+  // 新增员工信息
+  const empName = ev.employeeName || currentEmployee.value?.name || formData.name || '-'
+  const empNo = ev.employeeNo || currentEmployee.value?.employeeNo || formData.employeeNo || '-'
+
+  // 纯文本，方便粘贴到 IM/邮件/工单
+  const lines = [
+    `异动记录详情`,
+    `员工：${empName}（${empNo}）`,
+    `摘要：${buildEmployeeEventSummaryText(ev)}`,
+    `生效日期：${effectiveDate}`,
+    `异动类型：${eventType}`,
+    `调入部门：${afterDept}`,
+    `调入岗位：${afterPos}`,
+    `变更后状态：${afterStatus}`,
+    `原因：${reason}`,
+    `备注：${remark}`,
+    `创建时间：${createTime}`
+  ]
+
+  // 追加变更对比
+  const diffRows = buildEmployeeEventDiffRows(ev)
+  const changedRows = diffRows.filter(r => r.changed)
+  lines.push('')
+  lines.push('变更对比：')
+  if (changedRows.length === 0) {
+    lines.push('无')
+  } else {
+    changedRows.forEach(r => {
+      lines.push(`${r.fieldLabel}：${r.beforeText} -> ${r.afterText}`)
+    })
+  }
+
+  return lines.join('\n')
+}
+
+const buildEmployeeEventChangedOnlyText = (ev) => {
+  if (!ev) return ''
+  
+  const effectiveDate = ev.effectiveDate || '-'
+  const eventType = ev.eventTypeName || getEventTypeLabel(ev.eventType)
+
+  // 新增员工信息
+  const empName = ev.employeeName || currentEmployee.value?.name || formData.name || '-'
+  const empNo = ev.employeeNo || currentEmployee.value?.employeeNo || formData.employeeNo || '-'
+
+  // 纯文本，仅包含摘要 + 基本信息 + 变更项
+  const lines = [
+    `异动记录详情（仅变更项）`,
+    `员工：${empName}（${empNo}）`,
+    `摘要：${buildEmployeeEventSummaryText(ev)}`,
+    `生效日期：${effectiveDate}`,
+    `异动类型：${eventType}`
+  ]
+
+  // 追加变更对比（仅变更项）
+  const diffRows = buildEmployeeEventDiffRows(ev)
+  const changedRows = diffRows.filter(r => r.changed)
+  lines.push('')
+  lines.push('变更对比：')
+  if (changedRows.length === 0) {
+    lines.push('无')
+  } else {
+    changedRows.forEach(r => {
+      lines.push(`${r.fieldLabel}：${r.beforeText} -> ${r.afterText}`)
+    })
+  }
+
+  return lines.join('\n')
+}
+
+const copyEmployeeEventDetailText = async () => {
+  const text = buildEmployeeEventDetailText(employeeEventDetail.value)
+  if (!text) {
+    ElMessage.warning('暂无可复制内容')
+    return
+  }
+  try {
+    // 优先使用现代剪贴板 API
+    if (navigator?.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      ElMessage.success('已复制')
+      return
+    }
+
+    // 兼容降级：使用 textarea + execCommand
+    const textarea = document.createElement('textarea')
+    textarea.value = text
+    textarea.setAttribute('readonly', 'readonly')
+    textarea.style.position = 'fixed'
+    textarea.style.left = '-9999px'
+    textarea.style.top = '-9999px'
+    document.body.appendChild(textarea)
+    textarea.select()
+    const ok = document.execCommand('copy')
+    document.body.removeChild(textarea)
+
+    if (ok) {
+      ElMessage.success('已复制')
+    } else {
+      ElMessage.error('复制失败')
+    }
+  } catch (e) {
+    ElMessage.error('复制失败')
+  }
+}
+
+const copyEmployeeEventChangedOnlyText = async () => {
+  const text = buildEmployeeEventChangedOnlyText(employeeEventDetail.value)
+  if (!text) {
+    ElMessage.warning('暂无可复制内容')
+    return
+  }
+  try {
+    // 优先使用现代剪贴板 API
+    if (navigator?.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      ElMessage.success('已复制（仅变更项）')
+      return
+    }
+
+    // 兼容降级：使用 textarea + execCommand
+    const textarea = document.createElement('textarea')
+    textarea.value = text
+    textarea.setAttribute('readonly', 'readonly')
+    textarea.style.position = 'fixed'
+    textarea.style.left = '-9999px'
+    textarea.style.top = '-9999px'
+    document.body.appendChild(textarea)
+    textarea.select()
+    const ok = document.execCommand('copy')
+    document.body.removeChild(textarea)
+
+    if (ok) {
+      ElMessage.success('已复制（仅变更项）')
+    } else {
+      ElMessage.error('复制失败')
+    }
+  } catch (e) {
+    ElMessage.error('复制失败')
+  }
+}
+
+const sanitizeFilename = (name) => {
+  if (!name) return '-'
+  return String(name).replace(/[/\\:*?"<>|]/g, '_').trim() || '-'
+}
+
+const mdEscape = (v) => {
+  if (v === undefined || v === null || v === '') return '-'
+  return String(v).replace(/\|/g, '\\|')
+}
+
+const downloadTextFile = (filename, text) => {
+  if (!text) {
+    ElMessage.warning('暂无可导出内容')
+    return
+  }
+  try {
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    a.style.display = 'none'
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+    ElMessage.success('导出成功')
+  } catch (e) {
+    ElMessage.error('导出失败')
+  }
+}
+
+const exportEmployeeEventDetailTextFile = () => {
+  const ev = employeeEventDetail.value
+  if (!ev) {
+    ElMessage.warning('暂无可导出内容')
+    return
+  }
+  const text = buildEmployeeEventDetailText(ev)
+  const empNo = sanitizeFilename(ev.employeeNo || currentEmployee.value?.employeeNo || formData.employeeNo || '-')
+  const empName = sanitizeFilename(ev.employeeName || currentEmployee.value?.name || formData.name || '-')
+  const effectiveDate = sanitizeFilename(ev.effectiveDate || '-')
+  const eventType = sanitizeFilename(ev.eventTypeName || getEventTypeLabel(ev.eventType) || '-')
+  const filename = `${empNo}_${empName}_${effectiveDate}_${eventType}_${ev.id || 'unknown'}.txt`
+  downloadTextFile(filename, text)
+}
+
+const exportEmployeeEventChangedOnlyTextFile = () => {
+  const ev = employeeEventDetail.value
+  if (!ev) {
+    ElMessage.warning('暂无可导出内容')
+    return
+  }
+  const text = buildEmployeeEventChangedOnlyText(ev)
+  const empNo = sanitizeFilename(ev.employeeNo || currentEmployee.value?.employeeNo || formData.employeeNo || '-')
+  const empName = sanitizeFilename(ev.employeeName || currentEmployee.value?.name || formData.name || '-')
+  const effectiveDate = sanitizeFilename(ev.effectiveDate || '-')
+  const eventType = sanitizeFilename(ev.eventTypeName || getEventTypeLabel(ev.eventType) || '-')
+  const filename = `${empNo}_${empName}_${effectiveDate}_${eventType}_仅变更项_${ev.id || 'unknown'}.txt`
+  downloadTextFile(filename, text)
+}
+
+const buildEmployeeEventPageExportText = (list) => {
+  if (!list || list.length === 0) return ''
+  
+  const empName = currentEmployee.value?.name || formData.name || '-'
+  const empNo = currentEmployee.value?.employeeNo || formData.employeeNo || '-'
+  
+  const lines = [
+    `异动记录列表导出`,
+    `员工：${empName}（${empNo}）`,
+    `页码：第 ${employeeEventPageNum.value} 页，每页 ${employeeEventPageSize.value} 条`,
+    `导出时间：${formatDateTime(new Date())}`,
+    ``,
+    `共 ${list.length} 条记录`,
+    ``,
+    `========================================`,
+    ``
+  ]
+  
+  list.forEach((ev, idx) => {
+    lines.push(`【记录 ${idx + 1}】`)
+    lines.push(`生效日期：${ev.effectiveDate || '-'}`)
+    lines.push(`异动类型：${ev.eventTypeName || getEventTypeLabel(ev.eventType)}`)
+    lines.push(`摘要：${buildEmployeeEventSummaryText(ev)}`)
+    lines.push(``)
+    
+    const diffRows = buildEmployeeEventDiffRows(ev)
+    const changedRows = diffRows.filter(r => r.changed)
+    if (changedRows.length > 0) {
+      lines.push(`变更对比：`)
+      changedRows.forEach(r => {
+        lines.push(`  ${r.fieldLabel}：${r.beforeText} -> ${r.afterText}`)
+      })
+    } else {
+      lines.push(`变更对比：无`)
+    }
+    
+    lines.push(``)
+    lines.push(`---`)
+    lines.push(``)
+  })
+  
+  return lines.join('\n')
+}
+
+const exportEmployeeEventCurrentPageTextFile = () => {
+  const list = employeeEventList.value
+  if (!list || list.length === 0) {
+    ElMessage.warning('当前页无记录，无法导出')
+    return
+  }
+  const text = buildEmployeeEventPageExportText(list)
+  const empNo = sanitizeFilename(currentEmployee.value?.employeeNo || formData.employeeNo || '-')
+  const empName = sanitizeFilename(currentEmployee.value?.name || formData.name || '-')
+  const filename = `${empNo}_${empName}_异动记录_p${employeeEventPageNum.value}_s${employeeEventPageSize.value}.txt`
+  downloadTextFile(filename, text)
+}
+
+const buildEmployeeEventDetailMarkdown = (ev) => {
+  if (!ev) return ''
+  
+  const empName = mdEscape(ev.employeeName || currentEmployee.value?.name || formData.name || '-')
+  const empNo = mdEscape(ev.employeeNo || currentEmployee.value?.employeeNo || formData.employeeNo || '-')
+  const effectiveDate = mdEscape(ev.effectiveDate || '-')
+  const eventType = mdEscape(ev.eventTypeName || getEventTypeLabel(ev.eventType) || '-')
+  const evId = mdEscape(ev.id ?? '-')
+  const createTime = mdEscape(formatDateTime(ev.createTime))
+  const summary = mdEscape(buildEmployeeEventSummaryText(ev))
+  
+  const afterDept = mdEscape(getDeptName(getAfterDeptId(ev)) || '-')
+  const afterPos = mdEscape(getPositionName(getAfterPositionId(ev)) || '-')
+  const afterStatus = mdEscape(ev.afterStatusName || labelOf(statusOptions, getAfterStatus(ev)) || '-')
+  const reason = mdEscape(ev.reason || '-')
+  const remark = mdEscape(ev.remark || '-')
+  
+  const lines = [
+    `# 异动记录详情`,
+    ``,
+    `- 员工：${empName}（${empNo}）`,
+    `- 生效日期：${effectiveDate}`,
+    `- 异动类型：${eventType}`,
+    `- 异动ID：${evId}`,
+    `- 创建时间：${createTime}`,
+    `- 摘要：${summary}`,
+    ``,
+    `## 基本信息`,
+    ``,
+    `| 字段 | 值 |`,
+    `| --- | --- |`,
+    `| 调入部门 | ${afterDept} |`,
+    `| 调入岗位 | ${afterPos} |`,
+    `| 变更后状态 | ${afterStatus} |`,
+    `| 原因 | ${reason} |`,
+    `| 备注 | ${remark} |`,
+    ``,
+    `## 变更对比`,
+    ``,
+    `| 字段 | 变更前 | 变更后 | 是否变更 |`,
+    `| --- | --- | --- | --- |`
+  ]
+  
+  const diffRows = buildEmployeeEventDiffRows(ev)
+  diffRows.forEach(row => {
+    const fieldLabel = mdEscape(row.fieldLabel)
+    const beforeText = mdEscape(row.beforeText)
+    const afterText = mdEscape(row.afterText)
+    const changedMark = row.changed ? '✅' : ''
+    lines.push(`| ${fieldLabel} | ${beforeText} | ${afterText} | ${changedMark} |`)
+  })
+  
+  return lines.join('\n')
+}
+
+const buildEmployeeEventChangedOnlyMarkdown = (ev) => {
+  if (!ev) return ''
+  
+  const empName = mdEscape(ev.employeeName || currentEmployee.value?.name || formData.name || '-')
+  const empNo = mdEscape(ev.employeeNo || currentEmployee.value?.employeeNo || formData.employeeNo || '-')
+  const effectiveDate = mdEscape(ev.effectiveDate || '-')
+  const eventType = mdEscape(ev.eventTypeName || getEventTypeLabel(ev.eventType) || '-')
+  const evId = mdEscape(ev.id ?? '-')
+  const summary = mdEscape(buildEmployeeEventSummaryText(ev))
+  
+  const lines = [
+    `# 异动记录详情（仅变更项）`,
+    ``,
+    `- 员工：${empName}（${empNo}）`,
+    `- 生效日期：${effectiveDate}`,
+    `- 异动类型：${eventType}`,
+    `- 异动ID：${evId}`,
+    `- 摘要：${summary}`,
+    ``,
+    `## 变更对比（仅变更项）`,
+    ``,
+    `| 字段 | 变更前 | 变更后 |`,
+    `| --- | --- | --- |`
+  ]
+  
+  const diffRows = buildEmployeeEventDiffRows(ev)
+  const changedRows = diffRows.filter(r => r.changed)
+  
+  if (changedRows.length === 0) {
+    lines.push(`| 无 | - | - |`)
+  } else {
+    changedRows.forEach(row => {
+      const fieldLabel = mdEscape(row.fieldLabel)
+      const beforeText = mdEscape(row.beforeText)
+      const afterText = mdEscape(row.afterText)
+      lines.push(`| ${fieldLabel} | ${beforeText} | ${afterText} |`)
+    })
+  }
+  
+  return lines.join('\n')
+}
+
+const buildEmployeeEventPageMarkdown = (list) => {
+  if (!list || list.length === 0) return ''
+  
+  const empName = mdEscape(currentEmployee.value?.name || formData.name || '-')
+  const empNo = mdEscape(currentEmployee.value?.employeeNo || formData.employeeNo || '-')
+  const exportTime = mdEscape(formatDateTime(new Date()))
+  
+  const lines = [
+    `# 异动记录（当前页导出）`,
+    ``,
+    `- 员工：${empName}（${empNo}）`,
+    `- 页码：p${employeeEventPageNum.value} / 每页：${employeeEventPageSize.value} / 本页条数：${list.length}`,
+    `- 导出时间：${exportTime}`,
+    ``
+  ]
+  
+  list.forEach((ev, idx) => {
+    const effectiveDate = mdEscape(ev.effectiveDate || '-')
+    const eventType = mdEscape(ev.eventTypeName || getEventTypeLabel(ev.eventType) || '-')
+    const evId = mdEscape(ev.id ?? '-')
+    const summary = mdEscape(buildEmployeeEventSummaryText(ev))
+    const createTime = mdEscape(formatDateTime(ev.createTime))
+    
+    lines.push(`## ${effectiveDate} · ${eventType} · #ID:${evId}`)
+    lines.push(``)
+    lines.push(`- 摘要：${summary}`)
+    lines.push(`- 创建时间：${createTime}`)
+    lines.push(``)
+    lines.push(`### 变更对比（仅变更项）`)
+    lines.push(``)
+    lines.push(`| 字段 | 变更前 | 变更后 |`)
+    lines.push(`| --- | --- | --- |`)
+    
+    const diffRows = buildEmployeeEventDiffRows(ev)
+    const changedRows = diffRows.filter(r => r.changed)
+    
+    if (changedRows.length === 0) {
+      lines.push(`| 无 | - | - |`)
+    } else {
+      changedRows.forEach(row => {
+        const fieldLabel = mdEscape(row.fieldLabel)
+        const beforeText = mdEscape(row.beforeText)
+        const afterText = mdEscape(row.afterText)
+        lines.push(`| ${fieldLabel} | ${beforeText} | ${afterText} |`)
+      })
+    }
+    
+    lines.push(``)
+  })
+  
+  return lines.join('\n')
+}
+
+const exportEmployeeEventDetailMarkdownFile = () => {
+  const ev = employeeEventDetail.value
+  if (!ev) {
+    ElMessage.warning('暂无可导出内容')
+    return
+  }
+  const text = buildEmployeeEventDetailMarkdown(ev)
+  const empNo = sanitizeFilename(ev.employeeNo || currentEmployee.value?.employeeNo || formData.employeeNo || '-')
+  const empName = sanitizeFilename(ev.employeeName || currentEmployee.value?.name || formData.name || '-')
+  const effectiveDate = sanitizeFilename(ev.effectiveDate || '-')
+  const eventType = sanitizeFilename(ev.eventTypeName || getEventTypeLabel(ev.eventType) || '-')
+  const filename = `${empNo}_${empName}_${effectiveDate}_${eventType}_${ev.id || 'unknown'}.md`
+  downloadTextFile(filename, text)
+}
+
+const exportEmployeeEventChangedOnlyMarkdownFile = () => {
+  const ev = employeeEventDetail.value
+  if (!ev) {
+    ElMessage.warning('暂无可导出内容')
+    return
+  }
+  const text = buildEmployeeEventChangedOnlyMarkdown(ev)
+  const empNo = sanitizeFilename(ev.employeeNo || currentEmployee.value?.employeeNo || formData.employeeNo || '-')
+  const empName = sanitizeFilename(ev.employeeName || currentEmployee.value?.name || formData.name || '-')
+  const effectiveDate = sanitizeFilename(ev.effectiveDate || '-')
+  const eventType = sanitizeFilename(ev.eventTypeName || getEventTypeLabel(ev.eventType) || '-')
+  const filename = `${empNo}_${empName}_${effectiveDate}_${eventType}_仅变更项_${ev.id || 'unknown'}.md`
+  downloadTextFile(filename, text)
+}
+
+const exportEmployeeEventCurrentPageMarkdownFile = () => {
+  const list = employeeEventList.value
+  if (!list || list.length === 0) {
+    ElMessage.warning('当前页无记录，无法导出')
+    return
+  }
+  const text = buildEmployeeEventPageMarkdown(list)
+  const empNo = sanitizeFilename(currentEmployee.value?.employeeNo || formData.employeeNo || '-')
+  const empName = sanitizeFilename(currentEmployee.value?.name || formData.name || '-')
+  const filename = `${empNo}_${empName}_异动记录_当前页_p${employeeEventPageNum.value}_s${employeeEventPageSize.value}.md`
+  downloadTextFile(filename, text)
+}
+
+const EMPLOYEE_EVENT_TYPE_OPTIONS = [
+  { value: 1, label: '入职' },
+  { value: 2, label: '调岗' },
+  { value: 3, label: '离职' }
+]
+
+const getEventTypeLabel = (v) => {
+  const found = EMPLOYEE_EVENT_TYPE_OPTIONS.find(i => i.value === Number(v))
+  return found ? found.label : (v ?? '-')
+}
+
+const loadEmployeeEvents = async (employeeId) => {
+  const emptyResult = { ok: false, pageNum: null, pageSize: null, total: null }
+
+  if (!employeeId) {
+    employeeEventList.value = []
+    employeeEventTotal.value = 0
+    return { ...emptyResult, ok: true, total: 0 }
+  }
+
+  const currentSeq = ++employeeEventLoadSeq
+  employeeEventLoading.value = true
+
+  try {
+    // 构建请求参数：分页
+    const params = {
+      employeeId,
+      pageNum: employeeEventPageNum.value,
+      pageSize: employeeEventPageSize.value
+    }
+
+    const res = await listEmployeeEvents(params)
+
+    // 过期响应丢弃
+    if (currentSeq !== employeeEventLoadSeq) return { ...emptyResult }
+
+    if (res?.code === 200) {
+      employeeEventList.value = res.data || []
+
+      // 从响应头读取分页信息（若后端未返回，则为 null）
+      const { total: hTotal, pageNum: hPageNum, pageSize: hPageSize } = readPageHeaders(res._headers)
+
+      if (hTotal !== null && hTotal !== 0) {
+        employeeEventTotal.value = hTotal
+      } else {
+        // 兼容：后端未分页时，total = 当前列表长度
+        employeeEventTotal.value = employeeEventList.value.length
+      }
+
+      return { ok: true, pageNum: hPageNum, pageSize: hPageSize, total: hTotal }
+    }
+
+    employeeEventList.value = []
+    employeeEventTotal.value = 0
+    return { ...emptyResult }
+  } catch (e) {
+    if (currentSeq !== employeeEventLoadSeq) return { ...emptyResult }
+    employeeEventList.value = []
+    employeeEventTotal.value = 0
+    ElMessage.error('加载异动记录失败')
+    return { ...emptyResult }
+  } finally {
+    if (currentSeq === employeeEventLoadSeq) employeeEventLoading.value = false
+  }
+}
+
+const handleEmployeeEventPageChange = (p) => {
+  employeeEventPageNum.value = p
+  loadEmployeeEvents(currentViewedEmployeeId.value)
+}
+
+const handleEmployeeEventSizeChange = (s) => {
+  employeeEventPageSize.value = s
+  employeeEventPageNum.value = 1
+  loadEmployeeEvents(currentViewedEmployeeId.value)
+}
+
 // 使用权限工具
 const { canWrite, canViewField, canOperate } = usePermission()
 
@@ -468,7 +1879,8 @@ const searchForm = reactive({
   keyword: '',
   deptId: null,
   positionId: null,
-  status: ''
+  status: null,
+  employmentType: null
 })
 
 const formData = reactive({
@@ -507,8 +1919,83 @@ const formData = reactive({
   remark: ''
 })
 
+// 唯一性校验工具：兼容身份证字段名
+const pickIdCardValue = (row) => {
+  const val = row?.idCardNo || row?.idCard || ''
+  return String(val).trim()
+}
+
+// 唯一性校验：软校验（不依赖后端一定支持字段过滤）
+const checkEmployeeUnique = async (fieldKey, fieldVal, excludeEmployeeId) => {
+  const val = String(fieldVal || '').trim()
+  if (!val) return { unique: true, checked: true }
+
+  try {
+    const params = { pageNum: 1, pageSize: 50 }
+    if (fieldKey === 'employeeNo') {
+      params.employeeNo = val
+    } else if (fieldKey === 'idCardNo') {
+      params.idCardNo = val
+      params.idCard = val // 兼容兜底
+    }
+
+    const res = await getEmployeeList(params)
+    if (!res || res.code !== 200) {
+      return { unique: true, checked: false }
+    }
+
+    const list = Array.isArray(res.data) ? res.data : []
+
+    // 精确比对冲突
+    for (const emp of list) {
+      let match = false
+      if (fieldKey === 'employeeNo') {
+        match = String(emp.employeeNo || '').trim() === val
+      } else if (fieldKey === 'idCardNo') {
+        const empIdCard = String(emp.idCardNo || emp.idCard || '').trim()
+        match = empIdCard === val
+      }
+
+      if (match && emp.id !== excludeEmployeeId) {
+        return { unique: false, checked: true, conflict: emp }
+      }
+    }
+
+    // 未命中冲突：判断是否覆盖全集
+    const totalCount = res._headers?.['x-total-count'] || res._headers?.['X-Total-Count']
+    const total = Number(totalCount || 0)
+    if (totalCount && total <= 50) {
+      return { unique: true, checked: true }
+    }
+
+    // 数据过多或后端未过滤：无法确认
+    return { unique: true, checked: false }
+  } catch (e) {
+    console.warn('[unique-check] failed (do not block):', e)
+    return { unique: true, checked: false }
+  }
+}
+
 const formRules = {
-  employeeNo: [{ required: true, message: '请输入员工编号', trigger: 'blur' }],
+  employeeNo: [
+    { required: true, message: '请输入员工编号', trigger: 'blur' },
+    {
+      validator: async (rule, value, callback) => {
+        const v = String(value || '').trim()
+        if (!v) return callback()
+        const r = await checkEmployeeUnique('employeeNo', v, formData.id)
+        if (!r.unique) {
+          callback(new Error('员工编号已存在'))
+        } else {
+          if (!r.checked && import.meta.env.DEV) {
+            console.warn('[unique-check] employeeNo unchecked:', v)
+          }
+          callback()
+        }
+      },
+      trigger: 'blur'
+    }
+  ],
   name: [{ required: true, message: '请输入姓名', trigger: 'blur' }],
   gender: [{ required: true, message: '请选择性别', trigger: 'change' }],
   departmentId: [{ required: true, message: '请选择部门', trigger: 'change' }],
@@ -516,6 +2003,24 @@ const formRules = {
   hireDate: [{ required: true, message: '请选择入职日期', trigger: 'change' }],
   employmentType: [{ required: true, message: '请选择用工类型', trigger: 'change' }],
   status: [{ required: true, message: '请选择员工状态', trigger: 'change' }],
+  idCardNo: [
+    {
+      validator: async (rule, value, callback) => {
+        const v = String(value || '').trim()
+        if (!v) return callback()
+        const r = await checkEmployeeUnique('idCardNo', v, formData.id)
+        if (!r.unique) {
+          callback(new Error('身份证号码已存在'))
+        } else {
+          if (!r.checked && import.meta.env.DEV) {
+            console.warn('[unique-check] idCardNo unchecked:', v)
+          }
+          callback()
+        }
+      },
+      trigger: 'blur'
+    }
+  ],
   phone: [
     {
       validator: (rule, value, callback) => {
@@ -560,10 +2065,40 @@ const formRules = {
 
 const loadData = async () => {
   try {
-    const res = await getEmployeeList()
+    // 构建服务端筛选参数
+    const params = {
+      pageNum: pageNum.value,
+      pageSize: pageSize.value
+    }
+    
+    // 仅在非空时传递筛选参数
+    const keyword = searchForm.keyword?.trim()
+    if (keyword) params.name = keyword
+    if (searchForm.deptId !== null && searchForm.deptId !== undefined && searchForm.deptId !== '') params.deptId = searchForm.deptId
+    if (searchForm.positionId !== null && searchForm.positionId !== undefined && searchForm.positionId !== '') params.positionId = searchForm.positionId
+    if (searchForm.status) params.status = searchForm.status
+    if (searchForm.employmentType !== null && searchForm.employmentType !== undefined && searchForm.employmentType !== '') params.employmentType = searchForm.employmentType
+    
+    // 排序参数
+    if (sortField.value) params.sortField = sortField.value
+    if (sortOrder.value) params.sortOrder = sortOrder.value
+    
+    // 递增请求序号
+    const currentSeq = ++loadSeq
+    
+    const res = await getEmployeeList(params)
+    
+    // 校验响应序号，过期响应直接丢弃
+    if (currentSeq !== loadSeq) return
+    
     if (res.code === 200) {
+      // 服务端已过滤，直接使用返回数据
       originalList.value = res.data || []
-      applyFilter()
+      filteredList.value = res.data || []
+      
+      // 从响应头读取分页信息
+      const { total: headerTotal } = readPageHeaders(res._headers)
+      total.value = headerTotal
     }
   } catch (error) {
     ElMessage.error('加载数据失败')
@@ -591,14 +2126,57 @@ const applyFilter = () => {
   filteredList.value = result
 }
 
-const handleSearch = () => applyFilter()
+const handleSearch = () => {
+  pageNum.value = 1
+  loadData()
+}
+
+// 筛选项变更：统一触发服务端查询
+const handleDeptChange = () => {
+  // 部门变更后岗位候选会变化，清空已选岗位避免无效组合
+  searchForm.positionId = null
+  pageNum.value = 1
+  loadData()
+}
+
+const handlePositionChange = () => {
+  pageNum.value = 1
+  loadData()
+}
+
+const handleStatusChange = () => {
+  pageNum.value = 1
+  loadData()
+}
+
+const handleEmploymentTypeChange = () => {
+  pageNum.value = 1
+  loadData()
+}
+
+const handleSortChange = ({ prop, order }) => {
+  if (order === 'ascending') {
+    sortField.value = prop
+    sortOrder.value = 'asc'
+  } else if (order === 'descending') {
+    sortField.value = prop
+    sortOrder.value = 'desc'
+  } else {
+    sortField.value = null
+    sortOrder.value = null
+  }
+  pageNum.value = 1
+  loadData()
+}
 
 const handleReset = () => {
   searchForm.keyword = ''
   searchForm.deptId = null
   searchForm.positionId = null
-  searchForm.status = ''
-  applyFilter()
+  searchForm.status = null
+  searchForm.employmentType = null
+  pageNum.value = 1
+  loadData()
 }
 
 const loadDepartments = async () => {
@@ -636,6 +2214,12 @@ const getPositionName = (positionId) => {
   return pos ? pos.name : null
 }
 
+const getPositionStatus = (positionId) => {
+  if (!positionId && positionId !== 0) return null
+  const pos = positionOptions.value.find(p => p.id === positionId)
+  return pos ? pos.status : null
+}
+
 const formatDateTime = (val) => {
   if (!val) return '-'
   const date = new Date(val)
@@ -667,14 +2251,59 @@ const toNumberOrNull = (val) => {
 }
 
 const filteredPositionOptions = computed(() => {
-  if (!formData.departmentId) return positionOptions.value
-  return positionOptions.value.filter(pos => pos.departmentId === formData.departmentId || pos.deptId === formData.departmentId)
+  // 先按部门筛选
+  let result = positionOptions.value
+  if (formData.departmentId) {
+    result = result.filter(pos => pos.departmentId === formData.departmentId || pos.deptId === formData.departmentId)
+  }
+  
+  // 再按启用状态筛选（status === 1）
+  result = result.filter(pos => pos.status === 1)
+  
+  // 编辑模式：若当前岗位已禁用，仍需包含（避免显示丢失）
+  if (dialogMode.value === 'edit' && formData.positionId) {
+    const currentPos = positionOptions.value.find(p => p.id === formData.positionId)
+    if (currentPos && currentPos.status !== 1 && !result.find(p => p.id === currentPos.id)) {
+      result.push(currentPos)
+    }
+  }
+  
+  return result
 })
 
 const filteredSearchPositionOptions = computed(() => {
   if (!searchForm.deptId) return positionOptions.value
   return positionOptions.value.filter(pos => pos.departmentId === searchForm.deptId || pos.deptId === searchForm.deptId)
 })
+
+// 异动弹窗：调入岗位选项（仅启用岗位 + 当前已选禁用岗位回显）
+const enabledEventPositionOptions = computed(() => {
+  let result = positionOptions.value
+  
+  // 按部门过滤（若已选部门）
+  if (eventFormData.afterDepartmentId) {
+    result = result.filter(pos => pos.departmentId === eventFormData.afterDepartmentId || pos.deptId === eventFormData.afterDepartmentId)
+  }
+  
+  // 过滤启用岗位（status === 1）
+  result = result.filter(pos => pos.status === 1)
+  
+  // 若当前已选岗位是禁用的，仍需包含（用于回显）
+  if (eventFormData.afterPositionId) {
+    const currentPos = positionOptions.value.find(p => p.id === eventFormData.afterPositionId)
+    if (currentPos && currentPos.status !== 1 && !result.find(p => p.id === currentPos.id)) {
+      result.push(currentPos)
+    }
+  }
+  
+  return result
+})
+
+// 格式化岗位标签：禁用岗位显示"（已禁用）"
+const formatPositionLabel = (pos) => {
+  if (!pos) return '-'
+  return pos.status === 1 ? pos.name : `${pos.name}（已禁用）`
+}
 
 const buildRegionArray = (province, city, district) => {
   const parts = [province, city, district].filter(Boolean)
@@ -870,7 +2499,13 @@ const fillForm = (row) => {
   formData.birthDate = row.birthDate || ''
   // 前端使用 departmentId（与后端 VO 字段名一致）
   formData.departmentId = row.departmentId ?? row.deptId ?? null
-  formData.positionId = row.positionId ?? null
+  // 防呆：历史脏数据可能引用不存在的岗位ID，避免 el-select 回显裸数字
+  const rawPosId = row.positionId ?? null
+  const posExists = rawPosId !== null && positionOptions.value?.some(p => p.id === rawPosId)
+  formData.positionId = posExists ? rawPosId : null
+  if (import.meta.env.DEV && rawPosId !== null && !posExists) {
+    console.warn('[employee] positionId not found in positionOptions:', rawPosId, 'employeeId=', row?.id)
+  }
   formData.supervisorId = row.supervisorId ?? null
   formData.hireDate = row.hireDate || ''
   formData.employmentType = toNumberOrNull(row.employmentType) // 强制 Number
@@ -913,8 +2548,15 @@ const handleEdit = (row) => {
 const handleView = (row) => {
   dialogMode.value = 'view'
   dialogTitle.value = '查看员工'
+  activeTab.value = 'basic'
   fillForm(row)
   dialogVisible.value = true
+
+  // 查看模式：重置异动记录状态，但不立即加载（懒加载）
+  employeeEventPageNum.value = 1
+  employeeEventLoaded.value = false
+  employeeEventList.value = []
+  employeeEventTotal.value = 0
 }
 
 const handleDelete = async (row) => {
@@ -951,6 +2593,28 @@ const handleSubmit = async () => {
   try {
     // 校验全表单
     await formRef.value.validate()
+    
+    // 提交前兜底：再次校验唯一性（防止用户不触发 blur）
+    const employeeNoVal = String(formData.employeeNo || '').trim()
+    const idCardVal = pickIdCardValue(formData)
+    
+    const [r1, r2] = await Promise.all([
+      checkEmployeeUnique('employeeNo', employeeNoVal, formData.id),
+      checkEmployeeUnique('idCardNo', idCardVal, formData.id)
+    ])
+    
+    if (!r1.unique) {
+      ElMessage.warning('员工编号已存在')
+      return
+    }
+    if (!r2.unique) {
+      ElMessage.warning('身份证号码已存在')
+      return
+    }
+    
+    if ((!r1.checked || !r2.checked) && import.meta.env.DEV) {
+      console.warn('[unique-check] submit unchecked:', { employeeNo: !r1.checked, idCardNo: !r2.checked })
+    }
     
     // 校验通过，构建完整 payload
     const payload = buildPayload()
@@ -1015,6 +2679,13 @@ const handleDialogClose = () => {
   dialogMode.value = 'create'
   activeTab.value = 'basic'
   formRef.value?.clearValidate()
+  employeeEventList.value = []
+  employeeEventLoading.value = false
+  employeeEventLoadSeq++
+  employeeEventPageNum.value = 1
+  employeeEventPageSize.value = 10
+  employeeEventTotal.value = 0
+  employeeEventLoaded.value = false
 }
 
 const resetForm = () => {
@@ -1170,6 +2841,13 @@ const handleEventSubmit = async () => {
     ElMessage.success('异动事件创建成功')
     eventDialogVisible.value = false
     loadData() // 刷新列表
+    
+    // ✅ 若当前处于"查看员工"弹窗：异动创建成功后刷新异动记录第一页（不切换 Tab）
+    if (dialogVisible.value && dialogMode.value === 'view' && currentViewedEmployeeId.value) {
+      employeeEventPageNum.value = 1
+      employeeEventLoaded.value = true // 标记已加载，避免切换 Tab 时重复请求
+      loadEmployeeEvents(currentViewedEmployeeId.value)
+    }
   } catch (error) {
     if (error && typeof error === 'object' && !error.message) {
       console.log('表单验证失败')
@@ -1187,8 +2865,107 @@ watch(() => eventFormData.eventType, (newVal) => {
   }
 })
 
+// 监听 Tab 切换：懒加载异动记录（仅在查看模式 + 切换到 events Tab 时触发）
+watch(activeTab, (newTab) => {
+  if (
+    newTab === 'events' &&
+    dialogVisible.value &&
+    dialogMode.value === 'view' &&
+    !employeeEventLoaded.value &&
+    currentViewedEmployeeId.value
+  ) {
+    employeeEventLoaded.value = true
+    loadEmployeeEvents(currentViewedEmployeeId.value)
+  }
+})
+
+// 监听异动记录详情弹窗：绑定/解绑键盘事件
+watch(employeeEventDetailVisible, (visible) => {
+  if (visible) {
+    // 弹窗打开时绑定键盘监听
+    document.addEventListener('keydown', handleEmployeeEventDetailKeydown)
+  } else {
+    // 弹窗关闭时解绑键盘监听
+    document.removeEventListener('keydown', handleEmployeeEventDetailKeydown)
+  }
+})
+
+// 分页事件处理
+const handlePageChange = (newPage) => {
+  pageNum.value = newPage
+  loadData()
+}
+
+const handleSizeChange = (newSize) => {
+  pageSize.value = newSize
+  pageNum.value = 1 // 改变每页条数时重置到第一页
+  loadData()
+}
+
+// ===== 排序契约校验器 SortContractGuard =====
+// 目的：开发环境下校验前端 sortable 列是否全部在后端白名单内
+// 更新规则：后端 EmployeeServiceImpl.applySort() 白名单变更时同步更新
+// 最后同步：2026-01-29 (基于 EmployeeServiceImpl.java Line 310-340)
+
+const BACKEND_SORT_WHITELIST = [
+  'id',
+  'employeeNo',
+  'name',
+  'hireDate',
+  'createTime',
+  'deptId',
+  'positionId',
+  'age'
+]
+
+const FRONT_SORT_FIELDS = [
+  'employeeNo',
+  'name',
+  'age',
+  'deptId',
+  'positionId',
+  'hireDate',
+  'createTime'
+]
+
+const checkSortContract = () => {
+  const backendSet = new Set(BACKEND_SORT_WHITELIST)
+  const missingInBackend = FRONT_SORT_FIELDS.filter(field => !backendSet.has(field))
+  
+  if (missingInBackend.length > 0) {
+    // DEV 环境：输出详细错误信息并 throw
+    const errorMsg = 
+      '[排序契约校验] 前端启用的排序字段不在后端白名单内！\n' +
+      `前端声明字段: ${JSON.stringify(FRONT_SORT_FIELDS)}\n` +
+      `后端白名单字段: ${JSON.stringify(BACKEND_SORT_WHITELIST)}\n` +
+      `❌ 缺失字段: ${JSON.stringify(missingInBackend)}\n` +
+      '修复建议:\n' +
+      '  1) 后端修复: 在 EmployeeServiceImpl.applySort() 的 switch 中添加对应 case\n' +
+      '  2) 前端修复: 将 el-table-column prop 改为后端白名单中的字段名\n' +
+      '  3) 同步文档: 更新 docs/employee-list-sort-contract.md'
+    
+    console.group('[SortContractGuard] 排序契约校验失败')
+    console.error(errorMsg)
+    console.groupEnd()
+    
+    throw new Error('[SortContractGuard] 排序契约校验失败，请立即修复！详情见控制台。')
+  } else {
+    console.log('[排序契约校验] ✅ 前端排序字段全部在后端白名单内')
+  }
+}
+
+// 仅在开发环境执行校验
+if (import.meta.env.DEV) {
+  checkSortContract()
+}
+
 onMounted(() => {
   Promise.all([loadData(), loadDepartments(), loadPositions()])
+})
+
+// 组件卸载时清理键盘监听
+onUnmounted(() => {
+  document.removeEventListener('keydown', handleEmployeeEventDetailKeydown)
 })
 </script>
 
@@ -1201,5 +2978,73 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+}
+
+/* 操作列：永不换行，按钮稳定一行 */
+.op-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+/* 下拉"更多"按钮尽量紧凑 */
+.op-more {
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+/* 下拉菜单里的"删除"标红 */
+:deep(.danger-item) {
+  color: var(--el-color-danger);
+}
+
+/* 操作列 cell 不换行（可选增强） */
+:deep(.el-table .cell) {
+  white-space: nowrap;
+}
+
+/* 异动记录详情弹窗 - Diff 表格行样式 */
+:deep(.diff-row-changed) td {
+  background-color: #fef0f0 !important;
+}
+
+:deep(.diff-row-unchanged) {
+  color: #909399;
+  opacity: 0.75;
+}
+
+/* 异动记录详情弹窗 - 选中行高亮 */
+:deep(.el-table__row.current-row) td {
+  outline: 1px solid #409eff;
+  outline-offset: -1px;
+}
+
+/* ===== 异动记录详情弹窗 footer 布局修复（仅样式，不改逻辑）===== */
+.event-detail-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;              /* 允许换行，避免被强行压扁 */
+}
+
+.event-detail-footer__left,
+.event-detail-footer__right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;              /* 右侧按钮多时自动换行 */
+}
+
+.event-detail-footer__right {
+  justify-content: flex-end;
+}
+
+.event-detail-footer__hint {
+  font-size: 12px;
+  color: #909399;
+  margin-left: 8px;
+  white-space: nowrap;          /* 关键：防止文字被压成竖排 */
 }
 </style>

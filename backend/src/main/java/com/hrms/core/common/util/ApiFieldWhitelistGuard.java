@@ -3,8 +3,11 @@ package com.hrms.core.common.util;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
+import org.springframework.stereotype.Component;
 
+import jakarta.annotation.PostConstruct;
 import java.util.Set;
 
 /**
@@ -24,10 +27,37 @@ import java.util.Set;
  * @author HRMS Team
  * @since V3.0.9
  */
+@Component
 public class ApiFieldWhitelistGuard {
     
     private static final Logger log = LoggerFactory.getLogger(ApiFieldWhitelistGuard.class);
-    private static final ObjectMapper objectMapper = new ObjectMapper();
+    
+    /**
+     * ObjectMapper Holder（用于静态方法访问 Spring 管理的 Bean）
+     */
+    private static ObjectMapper objectMapper;
+    
+    @Autowired
+    private ObjectMapper injectedObjectMapper;
+    
+    @PostConstruct
+    public void init() {
+        objectMapper = injectedObjectMapper;
+        log.debug("[ApiFieldWhitelistGuard] ObjectMapper injected successfully");
+    }
+    
+    /**
+     * 获取 ObjectMapper 实例（带空值检查）
+     */
+    private static ObjectMapper getObjectMapper() {
+        if (objectMapper == null) {
+            throw new IllegalStateException(
+                "[ApiFieldWhitelistGuard] ObjectMapper not initialized. " +
+                "Please ensure Spring context is fully started and JacksonConfig is loaded."
+            );
+        }
+        return objectMapper;
+    }
     
     /**
      * 断言对象中不包含禁止字段
@@ -48,7 +78,7 @@ public class ApiFieldWhitelistGuard {
         
         try {
             // 将对象转换为 JSON 字符串
-            String json = objectMapper.writeValueAsString(voOrList);
+            String json = getObjectMapper().writeValueAsString(voOrList);
             
             // 检查是否包含禁止字段
             for (String forbiddenKey : forbiddenKeys) {
