@@ -84,6 +84,12 @@
             <optional>true</optional>
         </dependency>
 
+        <!-- Jackson Java 8 Date/Time Module -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.datatype</groupId>
+            <artifactId>jackson-datatype-jsr310</artifactId>
+        </dependency>
+
         <!-- Spring Boot Test -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

@@ -1,6 +1,7 @@
 package com.hrms.core.employeeevent.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.hrms.core.employee.entity.Employee;
 import com.hrms.core.employee.mapper.EmployeeMapper;
 import com.hrms.core.employeeevent.dto.EmployeeEventCreateRequest;
@@ -141,26 +142,62 @@ public class EmployeeEventServiceImpl implements EmployeeEventService {
         if (employeeId != null) {
             wrapper.eq(EmployeeEvent::getEmployeeId, employeeId);
         }
-        wrapper.orderByDesc(EmployeeEvent::getCreateTime);
+        wrapper.orderByDesc(EmployeeEvent::getEffectiveDate)
+               .orderByDesc(EmployeeEvent::getCreateTime);
         
         List<EmployeeEvent> events = employeeEventMapper.selectList(wrapper);
         
-        return events.stream().map(event -> {
-            EmployeeEventVO vo = new EmployeeEventVO();
-            BeanUtils.copyProperties(event, vo);
-            
-            // 设置事件类型名称
-            vo.setEventTypeName(getEventTypeName(event.getEventType()));
-            
-            // 查询员工信息
-            Employee employee = employeeMapper.selectById(event.getEmployeeId());
-            if (employee != null) {
-                vo.setEmployeeName(employee.getName());
-                vo.setEmployeeNo(employee.getEmployeeNo());
-            }
-            
-            return vo;
-        }).collect(Collectors.toList());
+        return events.stream().map(this::convertToVO).collect(Collectors.toList());
+    }
+    
+    @Override
+    public Page<EmployeeEventVO> listEventsPage(Long employeeId, Integer pageNum, Integer pageSize) {
+        // 1. 构造分页对象
+        Page<EmployeeEvent> page = new Page<>(pageNum, pageSize);
+        
+        // 2. 构造查询条件
+        LambdaQueryWrapper<EmployeeEvent> wrapper = new LambdaQueryWrapper<>();
+        if (employeeId != null) {
+            wrapper.eq(EmployeeEvent::getEmployeeId, employeeId);
+        }
+        // 排序：生效日期降序 -> 创建时间降序（稳定排序）
+        wrapper.orderByDesc(EmployeeEvent::getEffectiveDate)
+               .orderByDesc(EmployeeEvent::getCreateTime);
+        
+        // 3. 分页查询
+        Page<EmployeeEvent> eventPage = employeeEventMapper.selectPage(page, wrapper);
+        
+        // 4. 转换为 VO
+        List<EmployeeEventVO> voList = eventPage.getRecords().stream()
+            .map(this::convertToVO)
+            .collect(Collectors.toList());
+        
+        // 5. 构造返回结果
+        Page<EmployeeEventVO> voPage = new Page<>(pageNum, pageSize);
+        voPage.setTotal(eventPage.getTotal());
+        voPage.setRecords(voList);
+        
+        return voPage;
+    }
+    
+    /**
+     * 转换为 VO（复用逻辑）
+     */
+    private EmployeeEventVO convertToVO(EmployeeEvent event) {
+        EmployeeEventVO vo = new EmployeeEventVO();
+        BeanUtils.copyProperties(event, vo);
+        
+        // 设置事件类型名称
+        vo.setEventTypeName(getEventTypeName(event.getEventType()));
+        
+        // 查询员工信息
+        Employee employee = employeeMapper.selectById(event.getEmployeeId());
+        if (employee != null) {
+            vo.setEmployeeName(employee.getName());
+            vo.setEmployeeNo(employee.getEmployeeNo());
+        }
+        
+        return vo;
     }
     
     /**

@@ -3,8 +3,11 @@ package com.hrms.core.common.util;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
+import org.springframework.stereotype.Component;
 
+import jakarta.annotation.PostConstruct;
 import java.util.Arrays;
 import java.util.List;
 
@@ -17,10 +20,37 @@ import java.util.List;
  * @author HRMS Team
  * @since V3.0.9
  */
+@Component
 public class VOFieldGuard {
     
     private static final Logger log = LoggerFactory.getLogger(VOFieldGuard.class);
-    private static final ObjectMapper objectMapper = new ObjectMapper();
+    
+    /**
+     * ObjectMapper Holder（用于静态方法访问 Spring 管理的 Bean）
+     */
+    private static ObjectMapper objectMapper;
+    
+    @Autowired
+    private ObjectMapper injectedObjectMapper;
+    
+    @PostConstruct
+    public void init() {
+        objectMapper = injectedObjectMapper;
+        log.debug("[VOFieldGuard] ObjectMapper injected successfully");
+    }
+    
+    /**
+     * 获取 ObjectMapper 实例（带空值检查）
+     */
+    private static ObjectMapper getObjectMapper() {
+        if (objectMapper == null) {
+            throw new IllegalStateException(
+                "[VOFieldGuard] ObjectMapper not initialized. " +
+                "Please ensure Spring context is fully started and JacksonConfig is loaded."
+            );
+        }
+        return objectMapper;
+    }
     
     /**
      * Employee VO 禁止输出的字段名（黑名单）
@@ -53,7 +83,7 @@ public class VOFieldGuard {
         
         try {
             // 将 VO 转换为 JSON 字符串
-            String json = objectMapper.writeValueAsString(vo);
+            String json = getObjectMapper().writeValueAsString(vo);
             
             // 检查是否包含禁止字段
             for (String forbiddenField : EMPLOYEE_FORBIDDEN_FIELDS) {
@@ -98,7 +128,7 @@ public class VOFieldGuard {
         
         try {
             // 将 VO 列表转换为 JSON 字符串
-            String json = objectMapper.writeValueAsString(voList);
+            String json = getObjectMapper().writeValueAsString(voList);
             
             // 检查是否包含禁止字段
             for (String forbiddenField : EMPLOYEE_FORBIDDEN_FIELDS) {
