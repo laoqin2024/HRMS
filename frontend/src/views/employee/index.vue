@@ -1962,16 +1962,17 @@ const checkEmployeeUnique = async (fieldKey, fieldVal, excludeEmployeeId) => {
     }
 
     // 未命中冲突：判断是否覆盖全集
-    const totalCount = res._headers?.['x-total-count'] || res._headers?.['X-Total-Count']
-    const total = Number(totalCount || 0)
-    if (totalCount && total <= 50) {
+    const { total } = readPageHeaders(res._headers)
+    if (total > 0 && total <= 50) {
       return { unique: true, checked: true }
     }
 
     // 数据过多或后端未过滤：无法确认
     return { unique: true, checked: false }
   } catch (e) {
-    console.warn('[unique-check] failed (do not block):', e)
+    if (import.meta.env.DEV) {
+      console.warn('[unique-check] failed (do not block):', e)
+    }
     return { unique: true, checked: false }
   }
 }
@@ -2593,6 +2594,10 @@ const handleSubmit = async () => {
   try {
     // 校验全表单
     await formRef.value.validate()
+    
+    // 提交前数据清洗：防止前后空格导致脏数据入库
+    formData.employeeNo = String(formData.employeeNo || '').trim()
+    formData.idCardNo = String(formData.idCardNo || '').trim()
     
     // 提交前兜底：再次校验唯一性（防止用户不触发 blur）
     const employeeNoVal = String(formData.employeeNo || '').trim()
