@@ -1922,7 +1922,80 @@ const formData = reactive({
 // 唯一性校验工具：兼容身份证字段名
 const pickIdCardValue = (row) => {
   const val = row?.idCardNo || row?.idCard || ''
-  return String(val).trim()
+  return String(val).trim().toUpperCase()
+}
+
+// 身份证合法性校验（仅支持 18 位二代身份证）
+// 职责：格式/日期/校验位合法性，不负责 required 校验
+const validateIdCard = (value) => {
+  // 输入清洗
+  const raw = String(value || '').trim()
+  
+  // 空值返回 ok:true（required 由 formRules 负责）
+  if (!raw) return { ok: true, normalized: '' }
+  
+  // 统一规范态：全量大写（确保末位 x -> X）
+  const normalized = raw.toUpperCase()
+  
+  // 长度校验：仅支持 18 位
+  if (normalized.length !== 18) {
+    return { ok: false, msg: '身份证号码必须为18位' }
+  }
+  
+  // 格式校验：前17位数字 + 最后一位数字或X
+  if (!/^\d{17}[\dX]$/.test(normalized)) {
+    return { ok: false, msg: '身份证号码格式不正确' }
+  }
+  
+  // 生日有效性校验
+  const year = parseInt(normalized.substring(6, 10))
+  const month = parseInt(normalized.substring(10, 12))
+  const day = parseInt(normalized.substring(12, 14))
+  
+  // NaN 防线
+  if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) {
+    return { ok: false, msg: '身份证号码格式不正确' }
+  }
+  
+  // 月份范围
+  if (month < 1 || month > 12) {
+    return { ok: false, msg: '身份证号码中的月份无效' }
+  }
+  
+  // 日期范围（含闰年规则）
+  const daysInMonth = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+  
+  // 闰年判断
+  const isLeapYear = (year % 4 === 0 && year % 100 !== 0) || (year % 400 === 0)
+  if (isLeapYear) daysInMonth[1] = 29
+  
+  if (day < 1 || day > daysInMonth[month - 1]) {
+    return { ok: false, msg: '身份证号码中的日期无效' }
+  }
+  
+  // 年份合理性（1900-当前年份）
+  const currentYear = new Date().getFullYear()
+  if (year < 1900 || year > currentYear) {
+    return { ok: false, msg: '身份证号码中的年份无效' }
+  }
+  
+  // 校验位算法（ISO 7064:1983.MOD 11-2）
+  const weights = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2]
+  const checkCodes = ['1', '0', 'X', '9', '8', '7', '6', '5', '4', '3', '2']
+  
+  let sum = 0
+  for (let i = 0; i < 17; i++) {
+    sum += parseInt(normalized.charAt(i)) * weights[i]
+  }
+  
+  const expectedCheckCode = checkCodes[sum % 11]
+  const actualCheckCode = normalized.charAt(17)
+  
+  if (actualCheckCode !== expectedCheckCode) {
+    return { ok: false, msg: '身份证号码校验位错误' }
+  }
+  
+  return { ok: true, normalized }
 }
 
 // 唯一性校验：软校验（不依赖后端一定支持字段过滤）
@@ -2009,12 +2082,20 @@ const formRules = {
       validator: async (rule, value, callback) => {
         const v = String(value || '').trim()
         if (!v) return callback()
-        const r = await checkEmployeeUnique('idCardNo', v, formData.id)
+        
+        // 1. 先做合法性校验（同步）
+        const { ok, msg, normalized } = validateIdCard(v)
+        if (!ok) {
+          return callback(new Error(msg))
+        }
+        
+        // 2. 合法性通过后，使用 normalized 做唯一性校验（异步）
+        const r = await checkEmployeeUnique('idCardNo', normalized, formData.id)
         if (!r.unique) {
           callback(new Error('身份证号码已存在'))
         } else {
           if (!r.checked && import.meta.env.DEV) {
-            console.warn('[unique-check] idCardNo unchecked:', v)
+            console.warn('[unique-check] idCardNo unchecked:', normalized)
           }
           callback()
         }
@@ -2599,13 +2680,28 @@ const handleSubmit = async () => {
     formData.employeeNo = String(formData.employeeNo || '').trim()
     formData.idCardNo = String(formData.idCardNo || '').trim()
     
+    // 提交前兜底：先校验身份证合法性（仅对非空值）
+    const rawIdCard = String(formData.idCardNo || '').trim()
+    if (rawIdCard) {
+      const idCardValidation = validateIdCard(rawIdCard)
+      if (!idCardValidation.ok) {
+        ElMessage.error(idCardValidation.msg)
+        // 触发字段校验，显示红字提示
+        formRef.value?.validateField?.('idCardNo')
+        return
+      }
+      // 合法性通过，使用 normalized 值更新 formData
+      formData.idCardNo = idCardValidation.normalized
+    }
+    
     // 提交前兜底：再次校验唯一性（防止用户不触发 blur）
     const employeeNoVal = String(formData.employeeNo || '').trim()
     const idCardVal = pickIdCardValue(formData)
     
+    // 避免空身份证发送唯一性校验请求
     const [r1, r2] = await Promise.all([
       checkEmployeeUnique('employeeNo', employeeNoVal, formData.id),
-      checkEmployeeUnique('idCardNo', idCardVal, formData.id)
+      idCardVal ? checkEmployeeUnique('idCardNo', idCardVal, formData.id) : Promise.resolve({ unique: true, checked: true })
     ])
     
     if (!r1.unique) {
